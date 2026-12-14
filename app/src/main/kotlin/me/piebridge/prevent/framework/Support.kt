@@ -284,6 +284,7 @@ internal object Nms {
                 4 -> method.invoke(nms, pkg, flag, 0, true)
                 5 -> method.invoke(nms, pkg, flag, 0, true, 0)
                 9 -> method.invoke(nms, uid, pid, pkg, flag, 0, true, 0, REASON_PACKAGE_CHANGED, null)
+                10 -> method.invoke(nms, uid, pid, pkg, null, flag, 0, true, 0, REASON_PACKAGE_CHANGED, null)
             }
             true
         } catch (e: Exception) {

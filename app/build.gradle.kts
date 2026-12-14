@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "me.piebridge.prevent"
-        // The framework part runs inside system_server of a ROM patched for Android 10/11.
+        // The framework part runs inside system_server of a ROM patched for Android 10/11/12.
         minSdk = 29
         targetSdk = 30
         versionCode = 20

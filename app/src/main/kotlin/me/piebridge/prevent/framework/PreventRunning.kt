@@ -20,7 +20,11 @@ class PreventRunning : PreventRunningHook {
 
     init {
         L.i("prevent running ${BuildConfig.VERSION_NAME}")
-        SystemHook.classLoader = Thread.currentThread().contextClassLoader
+        // Prefer the ClassLoader that loaded PreventRunningHook (services.jar's PathClassLoader),
+        // since Thread.currentThread().contextClassLoader may be BootClassLoader on Binder threads.
+        SystemHook.classLoader = PreventRunningHook::class.java.classLoader
+            ?: PreventRunning::class.java.classLoader?.parent
+            ?: Thread.currentThread().contextClassLoader
         SystemHook.logExecutor.execute { Logcat.dump(Logcat.BOOT, "*:v") }
     }
 

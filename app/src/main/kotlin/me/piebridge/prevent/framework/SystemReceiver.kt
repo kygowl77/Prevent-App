@@ -367,11 +367,11 @@ internal class SystemReceiver(private val context: Context) : BroadcastReceiver(
         var needCheckMore = false
         for ((pkg, prevent) in prevents) {
             if (prevent || pkg == SystemHook.currentPackage) continue
-            if (SystemHook.audioFocus.containsValue(pkg)) {
+            if (Configuration.optimizeAudio && SystemHook.audioFocus.containsValue(pkg)) {
                 L.i("leaving package $pkg audio focused")
                 continue
             }
-            if (SystemHook.vpnPackage == pkg) {
+            if (Configuration.optimizeVpn && SystemHook.vpnPackage == pkg) {
                 L.i("leaving package $pkg vpn established")
                 continue
             }

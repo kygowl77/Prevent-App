@@ -66,6 +66,25 @@ internal object Ref {
             null
         }
     }
+
+    fun methodExact(c: Class<*>, name: String, vararg paramTypes: Class<*>): Method? {
+        val key = c.name + '#' + name + '(' + paramTypes.joinToString(",") { it.name } + ')'
+        methods[key]?.let { return it as? Method }
+        val m = runCatching { c.getMethod(name, *paramTypes) }.getOrNull()
+            ?: hierarchy(c).firstNotNullOfOrNull { runCatching { it.getDeclaredMethod(name, *paramTypes) }.getOrNull() }
+        m?.isAccessible = true
+        methods[key] = m ?: MISSING
+        return m
+    }
+
+    fun callExact(o: Any?, name: String, paramTypes: Array<Class<*>>, vararg args: Any?): Any? = o?.let {
+        try {
+            methodExact(it.javaClass, name, *paramTypes)?.invoke(it, *args)
+        } catch (e: Exception) {
+            L.e("cannot invoke $name in ${it.javaClass}", e)
+            null
+        }
+    }
 }
 
 /** Hidden framework APIs. system_server is exempt from hidden API enforcement. */
@@ -121,6 +140,7 @@ internal object Hidden {
 internal object ActivityRecords {
     fun isRecord(o: Any?) = o != null && o.javaClass.simpleName.endsWith("ActivityRecord")
     fun isStack(o: Any?) = o != null && o.javaClass.simpleName.endsWith("ActivityStack")
+    fun isTask(o: Any?) = o != null && o.javaClass.simpleName.endsWith("Task")
 
     private fun record(target: Any?): Any? {
         if (target == null || isRecord(target)) return target
@@ -217,10 +237,16 @@ internal object Parser {
     fun packageName(owner: Any?) = owner?.let { (fAppInfo?.get(it) as? ApplicationInfo)?.packageName }
 }
 
-/** Packages with activities in the focused / fullscreen / docked stacks. */
+/** Packages with activities in the focused / fullscreen / docked stacks (Q/R) or root tasks (S+). */
 internal object Tasks {
     private const val FULLSCREEN_WORKSPACE_STACK_ID = 1
     private const val DOCKED_STACK_ID = 3
+    private const val WINDOWING_MODE_FULLSCREEN = 1
+    private const val WINDOWING_MODE_SPLIT_SCREEN_PRIMARY = 3
+    private const val WINDOWING_MODE_SPLIT_SCREEN_SECONDARY = 4
+    private const val ACTIVITY_TYPE_UNDEFINED = 0
+    private val TWO_INTS: Array<Class<*>> = arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!)
+    private val ONE_INT: Array<Class<*>> = arrayOf(Int::class.javaPrimitiveType!!)
 
     fun currentPackages(): Set<String> {
         val atm = Hidden.service("activity_task") ?: return emptySet()
@@ -234,12 +260,26 @@ internal object Tasks {
             for (id in intArrayOf(FULLSCREEN_WORKSPACE_STACK_ID, DOCKED_STACK_ID)) {
                 Ref.call(display, "getStack", id)?.takeIf { it !== focused }?.let { addQ(out, it, true) }
             }
-        } else {
+        } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R) {
             val area = Ref.call(Ref.get(atm, "mRootWindowContainer"), "getDefaultTaskDisplayArea")
             val focused = Ref.call(area, "getFocusedStack")
             addR(out, focused)
             for (id in intArrayOf(FULLSCREEN_WORKSPACE_STACK_ID, DOCKED_STACK_ID)) {
                 Ref.call(area, "getStack", id)?.takeIf { it !== focused }?.let { addR(out, it) }
+            }
+        } else {
+            // Android 12 (S) and later: ActivityStack was merged into Task.
+            val area = Ref.call(Ref.get(atm, "mRootWindowContainer"), "getDefaultTaskDisplayArea")
+            val focused = Ref.call(area, "getFocusedRootTask")
+            addS(out, focused)
+            for (mode in intArrayOf(
+                WINDOWING_MODE_FULLSCREEN,
+                WINDOWING_MODE_SPLIT_SCREEN_PRIMARY,
+                WINDOWING_MODE_SPLIT_SCREEN_SECONDARY,
+            )) {
+                Ref.callExact(area, "getRootTask", TWO_INTS, mode, ACTIVITY_TYPE_UNDEFINED)
+                    ?.takeIf { it !== focused }
+                    ?.let { addS(out, it) }
             }
         }
         L.d("current packages: $out")
@@ -261,13 +301,31 @@ internal object Tasks {
     private fun addR(out: MutableSet<String>, stack: Any?) {
         val count = Ref.call(stack, "getChildCount") as? Int ?: return
         for (i in 0 until count) {
-            val task = Ref.call(stack, "getChildAt", i)
+            val task = Ref.callExact(stack, "getChildAt", ONE_INT, i)
             val activities = when {
                 ActivityRecords.isRecord(task) -> Ref.get(Ref.get(task, "app"), "mActivities")
                 ActivityRecords.isStack(task) -> Ref.get(Ref.get(task, "mRootProcess"), "mActivities")
                 else -> null
             } as? List<*>
             activities?.toList()?.forEach { r -> ActivityRecords.packageName(r)?.let(out::add) }
+        }
+    }
+
+    private fun addS(out: MutableSet<String>, container: Any?, depth: Int = 0) {
+        if (container == null || depth > 8) return
+        if (ActivityRecords.isRecord(container)) {
+            ActivityRecords.packageName(container)?.let(out::add)
+            val activities = Ref.get(Ref.get(container, "app"), "mActivities") as? List<*>
+            activities?.toList()?.forEach { r -> ActivityRecords.packageName(r)?.let(out::add) }
+            return
+        }
+        if (ActivityRecords.isTask(container)) {
+            val activities = Ref.get(Ref.get(container, "mRootProcess"), "mActivities") as? List<*>
+            activities?.toList()?.forEach { r -> ActivityRecords.packageName(r)?.let(out::add) }
+        }
+        val count = Ref.call(container, "getChildCount") as? Int ?: return
+        for (i in 0 until count) {
+            addS(out, Ref.callExact(container, "getChildAt", ONE_INT, i), depth + 1)
         }
     }
 }
