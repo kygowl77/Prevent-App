@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.AlertDialog
@@ -47,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -64,6 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -86,16 +89,14 @@ internal fun PreventApp(model: Model) {
     PreventTheme(color) {
         var settings by rememberSaveable { mutableStateOf(false) }
         val motion = MaterialTheme.motionScheme
-        AnimatedContent(
-            targetState = settings,
-            transitionSpec = {
-                val dir = if (targetState) 1 else -1
-                (slideInHorizontally(motion.defaultSpatialSpec()) { it * dir / 4 } + fadeIn(motion.defaultEffectsSpec()))
-                    .togetherWith(slideOutHorizontally(motion.defaultSpatialSpec()) { -it * dir / 4 } + fadeOut(motion.defaultEffectsSpec()))
-            },
-            label = "screen",
-        ) { showSettings ->
-            if (showSettings) {
+        // Keep MainScreen mounted underneath so active tab, scroll offsets, filters, and collapsed states never reset.
+        Box(Modifier.fillMaxSize()) {
+            MainScreen(model = model, active = !settings, onSettings = { settings = true })
+            androidx.compose.animation.AnimatedVisibility(
+                visible = settings,
+                enter = slideInHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeIn(motion.defaultEffectsSpec()),
+                exit = slideOutHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeOut(motion.defaultEffectsSpec()),
+            ) {
                 SettingsScreen(
                     model = model,
                     color = color,
@@ -105,8 +106,6 @@ internal fun PreventApp(model: Model) {
                     },
                     onBack = { settings = false },
                 )
-            } else {
-                MainScreen(model = model, onSettings = { settings = true })
             }
         }
         BackHandler(settings) { settings = false }
@@ -114,17 +113,18 @@ internal fun PreventApp(model: Model) {
 }
 
 @Composable
-private fun MainScreen(model: Model, onSettings: () -> Unit) {
+private fun MainScreen(model: Model, active: Boolean, onSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val pager = rememberPagerState { 2 }
     var reboot by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(AppFilter.All) }
 
     val now = remember { mutableLongStateOf(TimeUtils.now()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        now.longValue = TimeUtils.now()
         while (true) {
             delay(1000)
             now.longValue = TimeUtils.now()
@@ -132,9 +132,6 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
     }
     LaunchedEffect(pager.settledPage) {
         model.syncPinnedOrder()
-    }
-    LaunchedEffect(filter) {
-        if (filter == AppFilter.All) model.syncPinnedOrder()
     }
 
     val focusManager = LocalFocusManager.current
@@ -192,35 +189,43 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
                             onClose = closeSearch,
                         )
                     } else {
-                        LargeFlexibleTopAppBar(
-                            title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) },
-                            subtitle = {
+                        val ready = model.status == Model.Status.Ready
+                        val subtitleSlot: (@Composable () -> Unit)? = if (ready) {
+                            {
                                 Text(
                                     stringResource(R.string.summary_subtitle, model.prevents.size, model.running.size),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 )
-                            },
+                            }
+                        } else {
+                            null
+                        }
+                        LargeFlexibleTopAppBar(
+                            title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) },
+                            subtitle = subtitleSlot,
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = surfaces.canvas,
                                 scrolledContainerColor = surfaces.chrome,
                             ),
                             actions = {
-                                FilledTonalIconButton(
-                                    onClick = { searching = true },
-                                    shapes = IconButtonDefaults.shapes(),
-                                    colors = topActionColors,
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_apps))
+                                if (ready) {
+                                    FilledTonalIconButton(
+                                        onClick = { searching = true },
+                                        shapes = IconButtonDefaults.shapes(),
+                                        colors = topActionColors,
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_apps))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    FilledTonalIconButton(
+                                        onClick = onSettings,
+                                        shapes = IconButtonDefaults.shapes(),
+                                        colors = topActionColors,
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+                                    }
+                                    Spacer(Modifier.width(10.dp))
                                 }
-                                Spacer(Modifier.width(6.dp))
-                                FilledTonalIconButton(
-                                    onClick = onSettings,
-                                    shapes = IconButtonDefaults.shapes(),
-                                    colors = topActionColors,
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
-                                }
-                                Spacer(Modifier.width(10.dp))
                             },
                             scrollBehavior = scroll,
                         )
@@ -274,10 +279,10 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
                 AppList(
                     model = model,
                     system = page == 1,
+                    isActivePage = pager.currentPage == page,
+                    topAppBarState = scroll.state,
                     query = query,
-                    filter = filter,
                     now = now,
-                    onFilterChange = { filter = it },
                     onClearSearch = { query = "" },
                     onReboot = { reboot = true },
                 )
@@ -327,13 +332,19 @@ private data class PendingSystemBatch(val titleRes: Int, val toEnable: List<Stri
 private fun AppList(
     model: Model,
     system: Boolean,
+    isActivePage: Boolean,
+    topAppBarState: TopAppBarState,
     query: String,
-    filter: AppFilter,
     now: State<Long>,
-    onFilterChange: (AppFilter) -> Unit,
     onClearSearch: () -> Unit,
     onReboot: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    var filter by rememberSaveable { mutableStateOf(AppFilter.All) }
+    var showRunning by rememberSaveable { mutableStateOf(true) }
+    var showStopped by rememberSaveable { mutableStateOf(true) }
+    var pendingSystemBatch by remember { mutableStateOf<PendingSystemBatch?>(null) }
+
     val trimmed = query.trim()
     val pageApps by remember(system) {
         derivedStateOf { model.apps.filter { it.system == system } }
@@ -366,14 +377,83 @@ private fun AppList(
         }
     }
 
-    var showRunning by rememberSaveable { mutableStateOf(true) }
-    var showStopped by rememberSaveable { mutableStateOf(true) }
-    var pendingSystemBatch by remember { mutableStateOf<PendingSystemBatch?>(null) }
+    // Keep TopAppBar from staying stuck collapsed when switching tabs or collapsing a list into non-scrollable height.
+    val atTopAndStatic by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset == 0 &&
+                !listState.canScrollForward
+        }
+    }
+    LaunchedEffect(isActivePage, atTopAndStatic) {
+        if (isActivePage && atTopAndStatic) {
+            topAppBarState.heightOffset = 0f
+            topAppBarState.contentOffset = 0f
+        }
+    }
+    LaunchedEffect(isActivePage) {
+        if (isActivePage && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            topAppBarState.heightOffset = 0f
+            topAppBarState.contentOffset = 0f
+        }
+    }
 
     val version = model.frameworkVersion
     val mismatch = !version.isNullOrEmpty() && !version.equals(BuildConfig.VERSION_NAME, ignoreCase = true)
-    val state = rememberPullToRefreshState()
+    val pullState = rememberPullToRefreshState()
     val surfaces = LocalPreventSurfaces.current
+
+    val collapsible = trimmed.isEmpty()
+    val showRunningSection = (trimmed.isEmpty() && filter == AppFilter.All) || groups.first.isNotEmpty()
+    val showStoppedSection = (trimmed.isEmpty() && filter == AppFilter.All) || groups.second.isNotEmpty()
+    val runningExpanded = showRunning || !collapsible
+    val stoppedExpanded = showStopped || !collapsible
+
+    val runningHeaderIndex = (if (mismatch) 1 else 0) + (if (trimmed.isEmpty()) 1 else 0)
+    val stoppedHeaderIndex = runningHeaderIndex +
+        (if (showRunningSection) 1 + (if (runningExpanded) groups.first.size else 0) else 0)
+
+    // Synchronously anchor LazyColumn scroll in the same frame as collapsing so sticky headers never flash/jump.
+    val onToggleRunning = {
+        if (collapsible) {
+            val next = !showRunning
+            showRunning = next
+            if (!next) {
+                val remainingStopped = if (stoppedExpanded) groups.second.size else 0
+                if (remainingStopped < 8) {
+                    listState.requestScrollToItem(0, 0)
+                    topAppBarState.heightOffset = 0f
+                    topAppBarState.contentOffset = 0f
+                } else if (listState.firstVisibleItemIndex >= runningHeaderIndex) {
+                    listState.requestScrollToItem(runningHeaderIndex, 0)
+                }
+            }
+        }
+    }
+    val onToggleStopped = {
+        if (collapsible) {
+            val next = !showStopped
+            showStopped = next
+            if (!next) {
+                val remainingRunning = if (runningExpanded) groups.first.size else 0
+                if (remainingRunning < 8) {
+                    listState.requestScrollToItem(0, 0)
+                    topAppBarState.heightOffset = 0f
+                    topAppBarState.contentOffset = 0f
+                } else if (listState.firstVisibleItemIndex >= stoppedHeaderIndex) {
+                    listState.requestScrollToItem(stoppedHeaderIndex, 0)
+                }
+            }
+        }
+    }
+
+    val onFilterChange = { next: AppFilter ->
+        filter = next
+        if (next == AppFilter.All) model.syncPinnedOrder()
+        listState.requestScrollToItem(0, 0)
+        topAppBarState.heightOffset = 0f
+        topAppBarState.contentOffset = 0f
+    }
 
     val handleSectionSelect = { sectionApps: List<App>, allSelected: Boolean ->
         val preventable = sectionApps.filter { it.canPrevent }.map { it.pkg }
@@ -401,10 +481,10 @@ private fun AppList(
     PullToRefreshBox(
         isRefreshing = model.refreshing,
         onRefresh = { model.refresh() },
-        state = state,
+        state = pullState,
         indicator = {
             PullToRefreshDefaults.LoadingIndicator(
-                state = state,
+                state = pullState,
                 isRefreshing = model.refreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
@@ -419,13 +499,14 @@ private fun AppList(
             )
         } else {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 if (mismatch) {
                     item("reboot") {
-                        RebootCard(onReboot, Modifier.padding(horizontal = 16.dp).animateItem())
+                        RebootCard(onReboot, Modifier.padding(horizontal = 16.dp))
                     }
                 }
                 if (trimmed.isEmpty()) {
@@ -453,14 +534,15 @@ private fun AppList(
                         )
                     }
                 } else {
-                    if ((trimmed.isEmpty() && filter == AppFilter.All) || groups.first.isNotEmpty()) {
+                    if (showRunningSection) {
                         section(
                             key = "running",
                             title = R.string.running,
                             isRunningSection = true,
                             apps = groups.first,
-                            expanded = showRunning || trimmed.isNotEmpty(),
-                            onToggle = { showRunning = !showRunning },
+                            expanded = runningExpanded,
+                            collapsible = collapsible,
+                            onToggle = onToggleRunning,
                             onSelectSection = handleSectionSelect,
                             onInvertSection = handleSectionInvert,
                             model = model,
@@ -468,14 +550,15 @@ private fun AppList(
                             canvasColor = surfaces.canvas,
                         )
                     }
-                    if ((trimmed.isEmpty() && filter == AppFilter.All) || groups.second.isNotEmpty()) {
+                    if (showStoppedSection) {
                         section(
                             key = "stopped",
                             title = R.string.dead,
                             isRunningSection = false,
                             apps = groups.second,
-                            expanded = showStopped || trimmed.isNotEmpty(),
-                            onToggle = { showStopped = !showStopped },
+                            expanded = stoppedExpanded,
+                            collapsible = collapsible,
+                            onToggle = onToggleStopped,
                             onSelectSection = handleSectionSelect,
                             onInvertSection = handleSectionInvert,
                             model = model,
@@ -512,15 +595,16 @@ private fun LazyListScope.section(
     isRunningSection: Boolean,
     apps: List<App>,
     expanded: Boolean,
+    collapsible: Boolean,
     onToggle: () -> Unit,
     onSelectSection: (List<App>, Boolean) -> Unit,
     onInvertSection: (List<App>) -> Unit,
     model: Model,
     now: State<Long>,
-    canvasColor: androidx.compose.ui.graphics.Color,
+    canvasColor: Color,
 ) {
     stickyHeader(key = key) {
-        val preventable = apps.filter { it.canPrevent }
+        val preventable = remember(apps) { apps.filter { it.canPrevent } }
         val allSelected = preventable.isNotEmpty() && preventable.all { model.prevents.containsKey(it.pkg) }
         // Edge-to-edge canvas mask keeps scrolling cards from peeking behind the pinned rounded capsule.
         Box(
@@ -534,6 +618,7 @@ private fun LazyListScope.section(
                 count = apps.size,
                 isRunningSection = isRunningSection,
                 expanded = expanded,
+                collapsible = collapsible,
                 showActions = preventable.isNotEmpty(),
                 allSelected = allSelected,
                 onToggle = onToggle,
@@ -550,9 +635,7 @@ private fun LazyListScope.section(
                 count = apps.size,
                 model = model,
                 now = now,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .animateItem(),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
     }

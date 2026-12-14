@@ -214,7 +214,7 @@ private fun SwitchSettingItem(
     onChanged: (String) -> Unit,
 ) {
     val surfaces = LocalPreventSurfaces.current
-    var checked by remember { mutableStateOf(prefs.bool(spec.key)) }
+    var checked by remember(spec.key) { mutableStateOf(prefs.bool(spec.key)) }
     SegmentedListItem(
         onClick = {
             val next = !checked

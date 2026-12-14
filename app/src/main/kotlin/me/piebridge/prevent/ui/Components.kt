@@ -292,6 +292,7 @@ internal fun SectionHeader(
     count: Int,
     isRunningSection: Boolean,
     expanded: Boolean,
+    collapsible: Boolean,
     showActions: Boolean,
     allSelected: Boolean,
     onToggle: () -> Unit,
@@ -328,7 +329,7 @@ internal fun SectionHeader(
                 Modifier
                     .weight(1f)
                     .clip(CircleShape)
-                    .clickable(onClick = onToggle)
+                    .then(if (collapsible) Modifier.clickable(onClick = onToggle) else Modifier)
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -357,15 +358,17 @@ internal fun SectionHeader(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    painterResource(R.drawable.ic_expand_more),
-                    null,
-                    Modifier
-                        .size(18.dp)
-                        .rotate(rotation),
-                    tint = contentColor.copy(alpha = 0.8f),
-                )
+                if (collapsible) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        painterResource(R.drawable.ic_expand_more),
+                        null,
+                        Modifier
+                            .size(18.dp)
+                            .rotate(rotation),
+                        tint = contentColor.copy(alpha = 0.8f),
+                    )
+                }
             }
             if (showActions) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

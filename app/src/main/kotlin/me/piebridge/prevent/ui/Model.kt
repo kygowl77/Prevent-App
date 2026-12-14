@@ -96,6 +96,7 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
     }
 
     private val prefs = app.prefs()
+    private val backupLock = Any()
     private var synced = false
     private var busy = false
     private var labelsRefreshed = false
@@ -264,10 +265,15 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
 
     fun backupIfNeeded(packages: Set<String> = prevents.keys.toSet()) {
         val backup = prefs.bool(PreventIntent.KEY_BACKUP_PREVENT_LIST)
-        for (file in backupFiles()) {
-            if (backup) FileUtils.save(file.absolutePath, packages.sorted()) else file.delete()
+        val sorted = if (backup) packages.sorted() else emptyList()
+        scope.launch(Dispatchers.IO) {
+            synchronized(backupLock) {
+                for (file in backupFiles()) {
+                    if (backup) FileUtils.save(file.absolutePath, sorted) else file.delete()
+                }
+                legacyList().delete()
+            }
         }
-        legacyList().delete()
     }
 
     private fun isInternal(): Boolean {

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.UiModeManager
 import android.app.WallpaperManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -161,7 +162,7 @@ private fun ColorScheme.toPreventSurfaces(dark: Boolean): PreventSurfaces {
         } else {
             lerp(primaryContainer, secondaryContainer, 0.35f)
         },
-        sectionRunningContent = if (dark) onPrimaryContainer else onPrimaryContainer,
+        sectionRunningContent = onPrimaryContainer,
         sectionStopped = if (dark) {
             lerp(surfaceContainerHighest, secondaryContainer, 0.28f)
         } else {
@@ -194,8 +195,10 @@ internal fun PreventTheme(color: Int, content: @Composable () -> Unit) {
 
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            WindowCompat.getInsetsController(window, view).apply {
+            val activity = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+                .filterIsInstance<Activity>()
+                .firstOrNull() ?: return@SideEffect
+            WindowCompat.getInsetsController(activity.window, view).apply {
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark
             }
