@@ -1,2 +1,0 @@
-include ':app',":groupedadapter"
-rootProject.name = "blackzone-new"
