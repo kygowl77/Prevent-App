@@ -70,6 +70,7 @@ kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
         optIn.addAll(
+            "androidx.compose.foundation.ExperimentalFoundationApi",
             "androidx.compose.material3.ExperimentalMaterial3Api",
             "androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
         )

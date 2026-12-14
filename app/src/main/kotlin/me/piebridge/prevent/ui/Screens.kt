@@ -11,6 +11,7 @@ import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,9 +20,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -112,6 +111,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -204,71 +205,65 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
             now.longValue = TimeUtils.now()
         }
     }
-    BackHandler(searching) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val closeSearch = {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
         searching = false
         query = ""
     }
+    BackHandler(searching) { closeSearch() }
 
     val canvasColor = md3eCanvasColor()
     val cardColor = md3eCardColor()
     val chromeColor = md3eChromeColor()
 
     Scaffold(
-        modifier = if (searching) Modifier else Modifier.nestedScroll(scroll.nestedScrollConnection),
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = canvasColor,
         topBar = {
             val motion = MaterialTheme.motionScheme
-            AnimatedContent(
-                targetState = searching,
-                transitionSpec = {
-                    if (targetState) {
-                        (slideInVertically(motion.defaultSpatialSpec()) { -it / 3 } +
-                            scaleIn(motion.defaultSpatialSpec(), initialScale = 0.94f) +
-                            fadeIn(motion.fastEffectsSpec()))
-                            .togetherWith(
-                                fadeOut(motion.fastEffectsSpec()) +
-                                    slideOutVertically(motion.fastSpatialSpec()) { -it / 4 },
-                            )
+            // Continuous canvas-colored wrapper prevents any unpainted black gap during topBar height/IME transitions.
+            Surface(color = canvasColor, modifier = Modifier.fillMaxWidth()) {
+                AnimatedContent(
+                    targetState = searching,
+                    transitionSpec = {
+                        (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.96f))
+                            .togetherWith(fadeOut(motion.fastEffectsSpec()))
+                            .using(SizeTransform(clip = true) { _, _ -> motion.defaultSpatialSpec() })
+                    },
+                    label = "topBarSearch",
+                ) { isSearching ->
+                    if (isSearching) {
+                        SearchTopBar(
+                            query = query,
+                            onQueryChange = { query = it },
+                            onClose = closeSearch,
+                            canvasColor = canvasColor,
+                            cardColor = cardColor,
+                        )
                     } else {
-                        (fadeIn(motion.fastEffectsSpec()) +
-                            slideInVertically(motion.defaultSpatialSpec()) { -it / 4 })
-                            .togetherWith(
-                                slideOutVertically(motion.fastSpatialSpec()) { -it / 3 } +
-                                    scaleOut(motion.fastSpatialSpec(), targetScale = 0.94f) +
-                                    fadeOut(motion.fastEffectsSpec()),
-                            )
+                        LargeFlexibleTopAppBar(
+                            title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
+                            subtitle = { Text(stringResource(R.string.prevent_list) + " · " + model.prevents.size) },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = canvasColor,
+                                scrolledContainerColor = chromeColor,
+                            ),
+                            actions = {
+                                FilledTonalIconButton(onClick = { searching = true }, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_apps))
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                FilledTonalIconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                            },
+                            scrollBehavior = scroll,
+                        )
                     }
-                },
-                label = "topBarSearch",
-            ) { isSearching ->
-                if (isSearching) {
-                    SearchTopBar(
-                        query = query,
-                        onQueryChange = { query = it },
-                        onClose = { searching = false; query = "" },
-                        canvasColor = canvasColor,
-                        cardColor = cardColor,
-                    )
-                } else {
-                    LargeFlexibleTopAppBar(
-                        title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
-                        subtitle = { Text(stringResource(R.string.prevent_list) + " · " + model.prevents.size) },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = canvasColor,
-                            scrolledContainerColor = chromeColor,
-                        ),
-                        actions = {
-                            FilledTonalIconButton(onClick = { searching = true }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_apps))
-                            }
-                            Spacer(Modifier.width(4.dp))
-                            FilledTonalIconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
-                                Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
-                            }
-                            Spacer(Modifier.width(8.dp))
-                        },
-                        scrollBehavior = scroll,
-                    )
                 }
             }
         },
@@ -298,7 +293,7 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
             }
             is Model.Status.Disabled -> DisabledDialog(status.message)
             Model.Status.Ready -> HorizontalPager(pager, Modifier.padding(padding), beyondViewportPageCount = 1) { page ->
-                AppList(model, system = page == 1, query = query, now = now, cardColor = cardColor, onReboot = { reboot = true })
+                AppList(model, system = page == 1, query = query, now = now, canvasColor = canvasColor, cardColor = cardColor, onReboot = { reboot = true })
             }
         }
     }
@@ -432,6 +427,7 @@ private fun AppList(
     system: Boolean,
     query: String,
     now: State<Long>,
+    canvasColor: Color,
     cardColor: Color,
     onReboot: () -> Unit,
 ) {
@@ -492,10 +488,10 @@ private fun AppList(
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
-                if (mismatch) item("reboot") { RebootCard(onReboot, Modifier.animateItem()) }
+                if (mismatch) item("reboot") { RebootCard(onReboot, Modifier.padding(horizontal = 16.dp).animateItem()) }
                 if (trimmed.isEmpty() || groups.first.isNotEmpty()) {
                     section(
                         "running",
@@ -507,6 +503,7 @@ private fun AppList(
                         handleSectionInvert,
                         model,
                         now,
+                        canvasColor,
                         cardColor,
                     )
                 }
@@ -521,6 +518,7 @@ private fun AppList(
                         handleSectionInvert,
                         model,
                         now,
+                        canvasColor,
                         cardColor,
                     )
                 }
@@ -555,26 +553,30 @@ private fun LazyListScope.section(
     onInvertSection: (List<App>) -> Unit,
     model: Model,
     now: State<Long>,
+    canvasColor: Color,
     cardColor: Color,
 ) {
-    item(key) {
+    stickyHeader(key = key) {
         val preventable = apps.filter { it.canPrevent }
         val allSelected = preventable.isNotEmpty() && preventable.all { model.prevents.containsKey(it.pkg) }
-        SectionHeader(
-            title = stringResource(title),
-            count = apps.size,
-            expanded = expanded,
-            showSelectAll = preventable.isNotEmpty(),
-            allSelected = allSelected,
-            onToggle = onToggle,
-            onSelectAll = { onSelectSection(apps, allSelected) },
-            onInvert = { onInvertSection(apps) },
-            modifier = Modifier.animateItem(),
-        )
+        // Edge-to-edge canvas mask keeps scrolling cards from peeking behind the pinned rounded pill.
+        Box(Modifier.fillMaxWidth().background(canvasColor).padding(horizontal = 16.dp, vertical = 6.dp)) {
+            SectionHeader(
+                title = stringResource(title),
+                count = apps.size,
+                expanded = expanded,
+                showSelectAll = preventable.isNotEmpty(),
+                allSelected = allSelected,
+                onToggle = onToggle,
+                onSelectAll = { onSelectSection(apps, allSelected) },
+                onInvert = { onInvertSection(apps) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
     if (expanded) {
         itemsIndexed(apps, key = { _, app -> app.pkg }) { index, app ->
-            AppItem(app, index, apps.size, model, now, cardColor, Modifier.animateItem())
+            AppItem(app, index, apps.size, model, now, cardColor, Modifier.padding(horizontal = 16.dp).animateItem())
         }
     }
 }
@@ -598,7 +600,7 @@ private fun SectionHeader(
     Surface(
         shape = RoundedCornerShape(corner),
         color = md3eSectionHeaderColor(),
-        modifier = modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
