@@ -87,6 +87,14 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
     val prevents = mutableStateMapOf<String, Boolean>()
     val running = mutableStateMapOf<String, Set<Long>>()
 
+    /** Snapshot of prevented packages used for stable top-pinning without jumping mid-toggle. */
+    var pinnedPrevents by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    fun syncPinnedOrder() {
+        pinnedPrevents = prevents.keys.toSet()
+    }
+
     private val prefs = app.prefs()
     private var synced = false
     private var busy = false
@@ -127,6 +135,7 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
         }
         (prevents.keys - packages.keys).forEach { prevents.remove(it) }
         prevents.putAll(packages)
+        pinnedPrevents = packages.keys.toSet()
         backupIfNeeded(packages.keys)
         if (frameworkVersion == null) app.ask(PreventIntent.ACTION_GET_INFO).second?.let(::applyInfo)
         app.ask(PreventIntent.ACTION_GET_PROCESSES).second?.let(::parseProcesses)?.let {

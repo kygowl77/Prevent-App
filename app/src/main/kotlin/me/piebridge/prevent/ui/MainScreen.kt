@@ -130,6 +130,12 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
             now.longValue = TimeUtils.now()
         }
     }
+    LaunchedEffect(pager.settledPage) {
+        model.syncPinnedOrder()
+    }
+    LaunchedEffect(filter) {
+        if (filter == AppFilter.All) model.syncPinnedOrder()
+    }
 
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -138,6 +144,7 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
         keyboardController?.hide()
         searching = false
         query = ""
+        model.syncPinnedOrder()
     }
     BackHandler(searching) { closeSearch() }
 
@@ -352,7 +359,11 @@ private fun AppList(
         }
     }
     val groups by remember(system, trimmed, filter) {
-        derivedStateOf { visibleApps.partition { model.running.containsKey(it.pkg) } }
+        derivedStateOf {
+            val pinned = model.pinnedPrevents
+            val (runningApps, stoppedApps) = visibleApps.partition { model.running.containsKey(it.pkg) }
+            runningApps.sortedByDescending { it.pkg in pinned } to stoppedApps.sortedByDescending { it.pkg in pinned }
+        }
     }
 
     var showRunning by rememberSaveable { mutableStateOf(true) }

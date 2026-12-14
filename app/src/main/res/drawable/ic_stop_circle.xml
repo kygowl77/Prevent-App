@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Material Symbols Rounded stop_circle (filled) -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M12,22q-2.075,0 -3.9,-0.788t-3.175,-2.137q-1.35,-1.35 -2.137,-3.175T2,12q0,-2.075 0.788,-3.9t2.137,-3.175q1.35,-1.35 3.175,-2.137T12,2q2.075,0 3.9,0.788t3.175,2.137q1.35,1.35 2.138,3.175T22,12q0,2.075 -0.788,3.9t-2.137,3.175q-1.35,1.35 -3.175,2.138T12,22ZM8.5,9.6v4.8q0,0.45 0.325,0.775T9.6,15.5h4.8q0.45,0 0.775,-0.325T15.5,14.4V9.6q0,-0.45 -0.325,-0.775T14.4,8.5H9.6q-0.45,0 -0.775,0.325T8.5,9.6Z" />
+</vector>

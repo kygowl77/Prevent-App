@@ -82,7 +82,7 @@ private data class SettingSpec(
 )
 
 private val BEHAVIOR_SETTINGS = listOf(
-    SettingSpec(PreventIntent.KEY_DESTROY_PROCESSES, R.drawable.ic_bolt, R.string.destroy_processes, R.string.destroy_processes_summary),
+    SettingSpec(PreventIntent.KEY_DESTROY_PROCESSES, R.drawable.ic_stop_circle, R.string.destroy_processes, R.string.destroy_processes_summary),
     SettingSpec(PreventIntent.KEY_FORCE_STOP_TIMEOUT, R.drawable.ic_timer, R.string.force_stop_label),
     SettingSpec(PreventIntent.KEY_AUTO_PREVENT, R.drawable.ic_auto_add, R.string.auto_prevent, R.string.auto_update_prevent),
     SettingSpec(PreventIntent.KEY_ALLOW_EMPTY_SENDER, R.drawable.ic_notifications_active, R.string.allow_empty_sender, R.string.allow_empty_sender_in_service),
