@@ -107,6 +107,8 @@ internal class SystemReceiver(private val context: Context) : BroadcastReceiver(
 
     private fun handleConfiguration(bundle: Bundle) {
         Configuration.update(bundle)
+        if (!Configuration.optimizeAudio) SystemHook.audioFocus.clear()
+        if (!Configuration.optimizeVpn) SystemHook.vpnPackage = null
         bundle.getStringArrayList(PreventIntent.KEY_PREVENT_LIST)?.let { list ->
             L.i("update prevent: ${list.size}")
             for (pkg in list) if (!prevents.containsKey(pkg)) {
@@ -245,8 +247,8 @@ internal class SystemReceiver(private val context: Context) : BroadcastReceiver(
             val importance = running.getOrPut(pkg) { LinkedHashSet() }
             val value = process.importance.toLong()
             importance += if (process.importance != RunningAppProcessInfo.IMPORTANCE_SERVICE || pkg in services) value else -value
-            importance.mark(AUDIO_FOCUSED, SystemHook.audioFocus.containsValue(pkg))
-            importance.mark(VPN_ESTABLISHED, SystemHook.vpnPackage == pkg)
+            importance.mark(AUDIO_FOCUSED, Configuration.optimizeAudio && SystemHook.audioFocus.containsValue(pkg))
+            importance.mark(VPN_ESTABLISHED, Configuration.optimizeVpn && SystemHook.vpnPackage == pkg)
             importance.mark(LAUNCHER, PackageUtils.isLauncher(pm, pkg))
             importance.mark(INPUT_METHOD, PackageUtils.isInputMethod(context, pkg))
         }

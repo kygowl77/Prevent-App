@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,6 +62,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -282,9 +284,23 @@ private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: (
     val groups by remember(system) { derivedStateOf { apps.partition { model.running.containsKey(it.pkg) } } }
     var showRunning by rememberSaveable { mutableStateOf(true) }
     var showStopped by rememberSaveable { mutableStateOf(true) }
+    var pendingSystemSelect by remember { mutableStateOf<List<String>?>(null) }
     val version = model.frameworkVersion
     val mismatch = !version.isNullOrEmpty() && !version.equals(BuildConfig.VERSION_NAME, ignoreCase = true)
     val state = rememberPullToRefreshState()
+    val handleSectionSelect = { sectionApps: List<App>, allSelected: Boolean ->
+        val preventable = sectionApps.filter { it.canPrevent }.map { it.pkg }
+        if (allSelected) {
+            model.setPreventBatch(preventable, prevent = false)
+        } else {
+            val toEnable = preventable.filterNot { model.prevents.containsKey(it) }
+            if (system && toEnable.isNotEmpty()) {
+                pendingSystemSelect = toEnable
+            } else {
+                model.setPreventBatch(toEnable, prevent = true)
+            }
+        }
+    }
     PullToRefreshBox(
         isRefreshing = model.refreshing,
         onRefresh = { model.refresh() },
@@ -299,44 +315,118 @@ private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: (
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             if (mismatch) item("reboot") { RebootCard(onReboot, Modifier.animateItem()) }
-            section("running", R.string.running, groups.first, showRunning, { showRunning = !showRunning }, model, now)
-            section("stopped", R.string.dead, groups.second, showStopped, { showStopped = !showStopped }, model, now)
+            section("running", R.string.running, groups.first, showRunning, { showRunning = !showRunning }, handleSectionSelect, model, now)
+            section("stopped", R.string.dead, groups.second, showStopped, { showStopped = !showStopped }, handleSectionSelect, model, now)
         }
+    }
+    pendingSystemSelect?.let { targets ->
+        AlertDialog(
+            onDismissRequest = { pendingSystemSelect = null },
+            title = { Text(stringResource(R.string.select_all)) },
+            text = { Text(stringResource(R.string.select_all_system_confirm, targets.size)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingSystemSelect = null
+                    model.setPreventBatch(targets, prevent = true)
+                }) { Text(stringResource(android.R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSystemSelect = null }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
     }
 }
 
 private fun LazyListScope.section(
-    key: String, title: Int, apps: List<App>, expanded: Boolean, onToggle: () -> Unit, model: Model, now: State<Long>,
+    key: String,
+    title: Int,
+    apps: List<App>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSelectSection: (List<App>, Boolean) -> Unit,
+    model: Model,
+    now: State<Long>,
 ) {
-    item(key) { SectionHeader(stringResource(title), apps.size, expanded, onToggle, Modifier.animateItem()) }
+    item(key) {
+        val preventable = apps.filter { it.canPrevent }
+        val allSelected = preventable.isNotEmpty() && preventable.all { model.prevents.containsKey(it.pkg) }
+        SectionHeader(
+            title = stringResource(title),
+            count = apps.size,
+            expanded = expanded,
+            showSelectAll = preventable.isNotEmpty(),
+            allSelected = allSelected,
+            onToggle = onToggle,
+            onSelectAll = { onSelectSection(apps, allSelected) },
+            modifier = Modifier.animateItem(),
+        )
+    }
     if (expanded) {
         itemsIndexed(apps, key = { _, app -> app.pkg }) { index, app -> AppItem(app, index, apps.size, model, now, Modifier.animateItem()) }
     }
 }
 
 @Composable
-private fun SectionHeader(title: String, count: Int, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+private fun SectionHeader(
+    title: String,
+    count: Int,
+    expanded: Boolean,
+    showSelectAll: Boolean,
+    allSelected: Boolean,
+    onToggle: () -> Unit,
+    onSelectAll: () -> Unit,
+    modifier: Modifier,
+) {
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "chevron")
     Row(
-        modifier.fillMaxWidth().clip(CircleShape).clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 14.dp),
+        modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("$title · $count", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.primary)
+        Row(
+            Modifier.weight(1f).clip(CircleShape).clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "$title · $count",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (showSelectAll) {
+            TextButton(onClick = onSelectAll) {
+                Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all))
+            }
+        }
     }
+}
+
+@Composable
+private fun ExpressiveSwitch(checked: Boolean) {
+    Switch(
+        checked = checked,
+        onCheckedChange = null,
+        thumbContent = if (checked) {
+            { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(SwitchDefaults.IconSize)) }
+        } else {
+            null
+        },
+    )
 }
 
 @Composable
 private fun AppItem(app: App, index: Int, count: Int, model: Model, now: State<Long>, modifier: Modifier) {
     val checked = model.prevents.containsKey(app.pkg)
     SegmentedListItem(
-        checked = checked,
-        onCheckedChange = { model.setPrevent(app.pkg, it) },
+        onClick = { model.setPrevent(app.pkg, !checked) },
         shapes = ListItemDefaults.segmentedShapes(index, count),
-        modifier = modifier,
+        modifier = modifier.semantics { role = Role.Switch },
         leadingContent = { AppIcon(app.info) },
         supportingContent = { StatusText(model.running[app.pkg], now) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        trailingContent = { ExpressiveSwitch(checked) },
     ) {
         Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -443,15 +533,16 @@ private fun SettingsScreen(model: Model, color: Int, onColor: (Int) -> Unit, onB
                 } else {
                     var checked by remember { mutableStateOf(prefs.bool(key)) }
                     SegmentedListItem(
-                        checked = checked,
-                        onCheckedChange = {
-                            checked = it
-                            prefs.edit().putBoolean(key, it).apply()
+                        onClick = {
+                            val next = !checked
+                            checked = next
+                            prefs.edit().putBoolean(key, next).apply()
                             onChanged(key)
                         },
                         shapes = shapes,
+                        modifier = Modifier.semantics { role = Role.Switch },
                         supportingContent = { Text(stringResource(texts.second)) },
-                        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+                        trailingContent = { ExpressiveSwitch(checked) },
                     ) { Text(stringResource(texts.first)) }
                 }
             }

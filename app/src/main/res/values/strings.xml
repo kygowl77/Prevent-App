@@ -67,6 +67,9 @@
     <string name="theme_color">Theme color</string>
     <string name="color_dynamic">Dynamic color (Monet)</string>
     <string name="color_wallpaper">Wallpaper color</string>
-    <string name="about_message">Version %1$s\n\nPrevents apps in the prevent list from running in the background. Requires a ROM patched with Brevent (Android 10/11).\n\nBased on Brevent by liudongmiao.</string>
+    <string name="about_message">Version %1$s\n\nPrevents apps in the prevent list from running in the background. Requires a ROM patched with Brevent (Android 10/11/12).\n\nBased on Brevent by liudongmiao.</string>
     <string name="more">More options</string>
+    <string name="select_all">Select all</string>
+    <string name="deselect_all">Deselect all</string>
+    <string name="select_all_system_confirm">Add all %1$d preventable system apps in this section to the prevent list?</string>
 </resources>

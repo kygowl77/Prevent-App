@@ -430,6 +430,7 @@ internal object SystemHook {
     }
 
     fun onRequestAudioFocus(clientId: String?, pkg: String?) {
+        if (!Configuration.optimizeAudio) return
         expired = true
         L.i("Activity Request Audio Focuse. ClientId:$clientId PackageName: $pkg")
         if (clientId != null && pkg != null) audioFocus[clientId] = pkg
@@ -437,6 +438,10 @@ internal object SystemHook {
 
     /** Abandoned or lost on death: drop every client of that package, then stop it if idle. */
     fun onAudioFocusGone(clientId: String?) {
+        if (!Configuration.optimizeAudio) {
+            if (audioFocus.isNotEmpty()) audioFocus.clear()
+            return
+        }
         expired = true
         val pkg = clientId?.let { audioFocus[it] }
         L.i("Activity Abandon/Lost Audio Focuse. ClientId:$clientId PackageName: $pkg")
@@ -446,12 +451,17 @@ internal object SystemHook {
     }
 
     fun onEstablishVpn(pkg: String?) {
+        if (!Configuration.optimizeVpn) return
         expired = true
         L.i("Activity Establish Vpn Connection. PackageName: $pkg")
         vpnPackage = pkg
     }
 
     fun onVpnDisconnected() {
+        if (!Configuration.optimizeVpn) {
+            vpnPackage = null
+            return
+        }
         expired = true
         val pkg = vpnPackage
         L.i("Disconnecting Vpn Connection. PackageName: $pkg")

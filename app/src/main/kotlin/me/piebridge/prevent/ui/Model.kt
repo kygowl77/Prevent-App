@@ -51,7 +51,7 @@ internal fun SharedPreferences.bool(key: String): Boolean {
 internal val SharedPreferences.forceStopTimeout: Long
     get() = runCatching { getString(PreventIntent.KEY_FORCE_STOP_TIMEOUT, null)?.toLongOrNull() }.getOrNull() ?: -1
 
-internal data class App(val pkg: String, val label: String, val system: Boolean, val info: ApplicationInfo)
+internal data class App(val pkg: String, val label: String, val system: Boolean, val info: ApplicationInfo, val canPrevent: Boolean)
 
 /** Sends an ordered broadcast to the framework part and waits for its result. */
 internal suspend fun Context.ask(action: String, extras: Intent.() -> Unit = {}): Pair<Int, String?> = withTimeoutOrNull(15_000) {
@@ -189,10 +189,18 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
             Toast.makeText(app, R.string.cannot_prevent, Toast.LENGTH_SHORT).show()
             return
         }
-        if (prevent) prevents[pkg] = !running.containsKey(pkg) else prevents.remove(pkg)
+        setPreventBatch(listOf(pkg), prevent)
+    }
+
+    fun setPreventBatch(pkgs: List<String>, prevent: Boolean) {
+        val targets = if (prevent) pkgs.filter { PackageUtils.canPrevent(app.packageManager, it) } else pkgs
+        if (targets.isEmpty()) return
+        for (pkg in targets) {
+            if (prevent) prevents[pkg] = !running.containsKey(pkg) else prevents.remove(pkg)
+        }
         scope.launch {
             val (code, data) = app.ask(PreventIntent.ACTION_UPDATE_PREVENT) {
-                putExtra(PreventIntent.EXTRA_PACKAGES, arrayOf(pkg))
+                putExtra(PreventIntent.EXTRA_PACKAGES, targets.toTypedArray())
                 putExtra(PreventIntent.EXTRA_PREVENT, prevent)
             }
             val keys = data?.let(::parseBooleans)?.keys ?: return@launch
@@ -248,7 +256,7 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
         val collator = Collator.getInstance()
         return pm.getInstalledApplications(0).filter { it.enabled }.map { info ->
             val label = cache.getString(info.packageName, null) ?: info.loadLabel(pm).toString().trim().also { edit.putString(info.packageName, it) }
-            App(info.packageName, label, PackageUtils.isSystemPackage(info.flags), info)
+            App(info.packageName, label, PackageUtils.isSystemPackage(info.flags), info, PackageUtils.canPrevent(pm, info))
         }.sortedWith { a, b -> collator.compare(a.label, b.label) }.also {
             edit.apply()
             if (!labelsRefreshed) {

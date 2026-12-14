@@ -67,6 +67,9 @@
     <string name="theme_color">主题色</string>
     <string name="color_dynamic">动态取色（莫奈）</string>
     <string name="color_wallpaper">壁纸取色</string>
-    <string name="about_message">版本 %1$s\n\n阻止“阻止列表”中的应用在后台运行。需要已打“黑域”补丁的 ROM（Android 10/11）。\n\n基于 liudongmiao 的黑域。</string>
+    <string name="about_message">版本 %1$s\n\n阻止“阻止列表”中的应用在后台运行。需要已打“黑域”补丁的 ROM（Android 10/11/12）。\n\n基于 liudongmiao 的黑域。</string>
     <string name="more">更多选项</string>
+    <string name="select_all">全选</string>
+    <string name="deselect_all">取消全选</string>
+    <string name="select_all_system_confirm">确定将此分组中全部 %1$d 个可阻止的系统应用加入阻止列表吗？</string>
 </resources>
