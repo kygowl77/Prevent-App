@@ -19,6 +19,7 @@ import android.content.SyncAdapterType
 import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.content.res.XmlResourceParser
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
@@ -367,19 +368,23 @@ internal object PreventList {
         val activity = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val pm = context.packageManager
         val res = pm.getResourcesForApplication(BuildConfig.APPLICATION_ID)
-        val icon = context.resources.getIdentifier("ic_menu_blocked_user", "drawable", context.packageName)
-            .takeIf { it != 0 } ?: pm.getApplicationInfo(context.packageName, 0).icon
+        val statIconId = res.getIdentifier("ic_stat_brevent", "drawable", BuildConfig.APPLICATION_ID)
         val appName = Res.string(res, "app_name")
         // "ALERTS" is one of the channels the system package registers (SystemNotificationChannels).
-        val notification = Notification.Builder(context, "ALERTS")
+        val builder = Notification.Builder(context, "ALERTS")
             .setAutoCancel(true)
             .setShowWhen(false)
             .setContentTitle(appName)
             .setContentText(Res.string(res, identifier))
-            .setSmallIcon(icon)
             .setContentIntent(activity)
-            .build()
-        context.getSystemService(NotificationManager::class.java)?.notify(0, notification)
+        if (statIconId != 0) {
+            builder.setSmallIcon(Icon.createWithResource(BuildConfig.APPLICATION_ID, statIconId))
+        } else {
+            val fallback = context.resources.getIdentifier("ic_menu_blocked_user", "drawable", context.packageName)
+                .takeIf { it != 0 } ?: pm.getApplicationInfo(context.packageName, 0).icon
+            builder.setSmallIcon(fallback)
+        }
+        context.getSystemService(NotificationManager::class.java)?.notify(0, builder.build())
     }
 }
 

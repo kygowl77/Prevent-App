@@ -51,11 +51,12 @@
     <string name="theme_light">淺色</string>
     <string name="theme_dark">深色</string>
     <string name="theme_color">主題色</string>
-    <string name="color_dynamic">動態取色（莫內）</string>
+    <string name="color_dynamic">動態取色</string>
     <string name="color_wallpaper">桌布取色</string>
     <string name="about_message">版本 %1$s\n\n阻止『阻止列表』中的應用在背景執行。需要已打『黑域』補丁的 ROM（Android 10/11/12）。\n\n基於 liudongmiao 的黑域。</string>
     <string name="more">更多選項</string>
     <string name="select_all">全選</string>
     <string name="deselect_all">取消全選</string>
+    <string name="invert_selection">反選</string>
     <string name="select_all_system_confirm">確定將此分組中全部 %1$d 個可阻止的系統應用加入阻止列表嗎？</string>
 </resources>

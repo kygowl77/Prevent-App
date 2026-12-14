@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Brevent Pro</string>
+    <string name="app_name">Brevent</string>
     <string name="install_internal">Brevent should be installed in internal storage.</string>
     <string name="no_patched">Please patch your ROM with "Brevent".</string>
     <string name="no_prevents">Please configure prevent list.</string>
@@ -53,8 +53,8 @@
     <string name="force_stop_15min">15 minutes</string>
     <string name="force_stop_30min">30 minutes</string>
     <string name="force_stop_1hour">1 hour</string>
-    <string name="optimize_vpn_established_app">Optimize Vpn Established App</string>
-    <string name="optimize_vpn">Optimize Vpn</string>
+    <string name="optimize_vpn_established_app">Optimize VPN Established App</string>
+    <string name="optimize_vpn">Optimize VPN</string>
     <string name="optimize_audio_focused_app">Optimize Audio Focused App</string>
     <string name="optimize_audio">Optimize Audio</string>
     <string name="report_bug">Report Bug</string>
@@ -65,11 +65,12 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_color">Theme color</string>
-    <string name="color_dynamic">Dynamic color (Monet)</string>
+    <string name="color_dynamic">Dynamic color</string>
     <string name="color_wallpaper">Wallpaper color</string>
     <string name="about_message">Version %1$s\n\nPrevents apps in the prevent list from running in the background. Requires a ROM patched with Brevent (Android 10/11/12).\n\nBased on Brevent by liudongmiao.</string>
     <string name="more">More options</string>
     <string name="select_all">Select all</string>
     <string name="deselect_all">Deselect all</string>
+    <string name="invert_selection">Invert</string>
     <string name="select_all_system_confirm">Add all %1$d preventable system apps in this section to the prevent list?</string>
 </resources>

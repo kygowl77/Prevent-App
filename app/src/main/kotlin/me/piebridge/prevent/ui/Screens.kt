@@ -239,7 +239,7 @@ private fun MainScreen(model: Model, reportBugOnStart: Boolean, onSettings: () -
     if (about) {
         AlertDialog(
             onDismissRequest = { about = false },
-            icon = { Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(48.dp)) },
+            icon = { Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(48.dp)) },
             title = { Text(stringResource(R.string.app_name)) },
             text = { Text(stringResource(R.string.about_message, BuildConfig.VERSION_NAME)) },
             confirmButton = { TextButton(onClick = { about = false }) { Text(stringResource(android.R.string.ok)) } },
@@ -263,7 +263,7 @@ private fun DisabledDialog(message: String, onReport: () -> Unit) {
     val activity = LocalContext.current as Activity
     AlertDialog(
         onDismissRequest = { activity.finish() },
-        icon = { Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(48.dp)) },
+        icon = { Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(48.dp)) },
         title = { Text(stringResource(R.string.app_name) + " (" + BuildConfig.VERSION_NAME + ")") },
         text = { Text(message) },
         confirmButton = {
@@ -278,13 +278,15 @@ private fun DisabledDialog(message: String, onReport: () -> Unit) {
     )
 }
 
+private data class PendingSystemBatch(val titleRes: Int, val toEnable: List<String>, val toDisable: List<String>)
+
 @Composable
 private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: () -> Unit) {
     val apps by remember(system) { derivedStateOf { model.apps.filter { it.system == system } } }
     val groups by remember(system) { derivedStateOf { apps.partition { model.running.containsKey(it.pkg) } } }
     var showRunning by rememberSaveable { mutableStateOf(true) }
     var showStopped by rememberSaveable { mutableStateOf(true) }
-    var pendingSystemSelect by remember { mutableStateOf<List<String>?>(null) }
+    var pendingSystemBatch by remember { mutableStateOf<PendingSystemBatch?>(null) }
     val version = model.frameworkVersion
     val mismatch = !version.isNullOrEmpty() && !version.equals(BuildConfig.VERSION_NAME, ignoreCase = true)
     val state = rememberPullToRefreshState()
@@ -295,10 +297,19 @@ private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: (
         } else {
             val toEnable = preventable.filterNot { model.prevents.containsKey(it) }
             if (system && toEnable.isNotEmpty()) {
-                pendingSystemSelect = toEnable
+                pendingSystemBatch = PendingSystemBatch(R.string.select_all, toEnable, emptyList())
             } else {
                 model.setPreventBatch(toEnable, prevent = true)
             }
+        }
+    }
+    val handleSectionInvert = { sectionApps: List<App> ->
+        val preventable = sectionApps.filter { it.canPrevent }.map { it.pkg }
+        val (toDisable, toEnable) = preventable.partition { model.prevents.containsKey(it) }
+        if (system && toEnable.isNotEmpty()) {
+            pendingSystemBatch = PendingSystemBatch(R.string.invert_selection, toEnable, toDisable)
+        } else {
+            model.updatePreventBatch(toEnable, toDisable)
         }
     }
     PullToRefreshBox(
@@ -315,23 +326,23 @@ private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: (
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             if (mismatch) item("reboot") { RebootCard(onReboot, Modifier.animateItem()) }
-            section("running", R.string.running, groups.first, showRunning, { showRunning = !showRunning }, handleSectionSelect, model, now)
-            section("stopped", R.string.dead, groups.second, showStopped, { showStopped = !showStopped }, handleSectionSelect, model, now)
+            section("running", R.string.running, groups.first, showRunning, { showRunning = !showRunning }, handleSectionSelect, handleSectionInvert, model, now)
+            section("stopped", R.string.dead, groups.second, showStopped, { showStopped = !showStopped }, handleSectionSelect, handleSectionInvert, model, now)
         }
     }
-    pendingSystemSelect?.let { targets ->
+    pendingSystemBatch?.let { batch ->
         AlertDialog(
-            onDismissRequest = { pendingSystemSelect = null },
-            title = { Text(stringResource(R.string.select_all)) },
-            text = { Text(stringResource(R.string.select_all_system_confirm, targets.size)) },
+            onDismissRequest = { pendingSystemBatch = null },
+            title = { Text(stringResource(batch.titleRes)) },
+            text = { Text(stringResource(R.string.select_all_system_confirm, batch.toEnable.size)) },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingSystemSelect = null
-                    model.setPreventBatch(targets, prevent = true)
+                    pendingSystemBatch = null
+                    model.updatePreventBatch(batch.toEnable, batch.toDisable)
                 }) { Text(stringResource(android.R.string.ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingSystemSelect = null }) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = { pendingSystemBatch = null }) { Text(stringResource(android.R.string.cancel)) }
             },
         )
     }
@@ -344,6 +355,7 @@ private fun LazyListScope.section(
     expanded: Boolean,
     onToggle: () -> Unit,
     onSelectSection: (List<App>, Boolean) -> Unit,
+    onInvertSection: (List<App>) -> Unit,
     model: Model,
     now: State<Long>,
 ) {
@@ -358,6 +370,7 @@ private fun LazyListScope.section(
             allSelected = allSelected,
             onToggle = onToggle,
             onSelectAll = { onSelectSection(apps, allSelected) },
+            onInvert = { onInvertSection(apps) },
             modifier = Modifier.animateItem(),
         )
     }
@@ -375,6 +388,7 @@ private fun SectionHeader(
     allSelected: Boolean,
     onToggle: () -> Unit,
     onSelectAll: () -> Unit,
+    onInvert: () -> Unit,
     modifier: Modifier,
 ) {
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "chevron")
@@ -397,8 +411,11 @@ private fun SectionHeader(
             )
         }
         if (showSelectAll) {
-            TextButton(onClick = onSelectAll) {
-                Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all))
+            TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all), maxLines = 1)
+            }
+            TextButton(onClick = onInvert, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                Text(stringResource(R.string.invert_selection), maxLines = 1)
             }
         }
     }

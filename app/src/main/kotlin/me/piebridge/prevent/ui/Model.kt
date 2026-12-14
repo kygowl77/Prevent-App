@@ -193,22 +193,41 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
     }
 
     fun setPreventBatch(pkgs: List<String>, prevent: Boolean) {
-        val targets = if (prevent) pkgs.filter { PackageUtils.canPrevent(app.packageManager, it) } else pkgs
-        if (targets.isEmpty()) return
-        for (pkg in targets) {
-            if (prevent) prevents[pkg] = !running.containsKey(pkg) else prevents.remove(pkg)
-        }
+        if (prevent) updatePreventBatch(toEnable = pkgs, toDisable = emptyList())
+        else updatePreventBatch(toEnable = emptyList(), toDisable = pkgs)
+    }
+
+    fun updatePreventBatch(toEnable: List<String>, toDisable: List<String>) {
+        val enableTargets = toEnable.filter { PackageUtils.canPrevent(app.packageManager, it) }
+        val disableTargets = toDisable.filter { prevents.containsKey(it) }
+        if (enableTargets.isEmpty() && disableTargets.isEmpty()) return
+        for (pkg in enableTargets) prevents[pkg] = !running.containsKey(pkg)
+        for (pkg in disableTargets) prevents.remove(pkg)
         scope.launch {
-            val (code, data) = app.ask(PreventIntent.ACTION_UPDATE_PREVENT) {
-                putExtra(PreventIntent.EXTRA_PACKAGES, targets.toTypedArray())
-                putExtra(PreventIntent.EXTRA_PREVENT, prevent)
+            var lastCode = 0
+            var lastData: String? = null
+            if (enableTargets.isNotEmpty()) {
+                val (code, data) = app.ask(PreventIntent.ACTION_UPDATE_PREVENT) {
+                    putExtra(PreventIntent.EXTRA_PACKAGES, enableTargets.toTypedArray())
+                    putExtra(PreventIntent.EXTRA_PREVENT, true)
+                }
+                lastCode = code
+                lastData = data
             }
-            val keys = data?.let(::parseBooleans)?.keys ?: return@launch
-            if (keys.size == code) {
-                showUpdated(code)
+            if (disableTargets.isNotEmpty()) {
+                val (code, data) = app.ask(PreventIntent.ACTION_UPDATE_PREVENT) {
+                    putExtra(PreventIntent.EXTRA_PACKAGES, disableTargets.toTypedArray())
+                    putExtra(PreventIntent.EXTRA_PREVENT, false)
+                }
+                lastCode = code
+                lastData = data
+            }
+            val keys = lastData?.let(::parseBooleans)?.keys ?: return@launch
+            if (keys.size == lastCode) {
+                showUpdated(lastCode)
                 backupIfNeeded(keys)
             } else {
-                uiLog("update prevents: ${keys.size} != $code")
+                uiLog("update prevents: ${keys.size} != $lastCode")
             }
         }
     }
