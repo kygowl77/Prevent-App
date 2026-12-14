@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Looked up by name from system_server via Resources.getIdentifier(). -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/app_name,@string/no_prevents,@string/not_supported,@string/updated_prevents" />

@@ -1,0 +1,561 @@
+package me.piebridge.prevent.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.provider.Settings
+import android.util.LruCache
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.piebridge.prevent.BuildConfig
+import me.piebridge.prevent.R
+import me.piebridge.prevent.common.PreventIntent
+import me.piebridge.prevent.common.TimeUtils
+
+@Composable
+internal fun PreventApp(model: Model, reportBugOnStart: Boolean) {
+    val context = LocalContext.current
+    var color by rememberSaveable { mutableIntStateOf(ThemeSettings.color(context)) }
+    PreventTheme(color) {
+        var settings by rememberSaveable { mutableStateOf(false) }
+        val motion = MaterialTheme.motionScheme
+        AnimatedContent(
+            targetState = settings,
+            transitionSpec = {
+                val dir = if (targetState) 1 else -1
+                (slideInHorizontally(motion.defaultSpatialSpec()) { it * dir / 4 } + fadeIn(motion.defaultEffectsSpec()))
+                    .togetherWith(slideOutHorizontally(motion.defaultSpatialSpec()) { -it * dir / 4 } + fadeOut(motion.defaultEffectsSpec()))
+            },
+            label = "screen",
+        ) { showSettings ->
+            if (showSettings) {
+                SettingsScreen(model, color, onColor = { color = it; ThemeSettings.setColor(context, it) }, onBack = { settings = false })
+            } else {
+                MainScreen(model, reportBugOnStart, onSettings = { settings = true })
+            }
+        }
+        BackHandler(settings) { settings = false }
+    }
+}
+
+// ---------------------------------------------------------------- main
+
+@Composable
+private fun MainScreen(model: Model, reportBugOnStart: Boolean, onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val pager = rememberPagerState { 2 }
+    var menu by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) }
+    var reboot by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    val now = remember { mutableLongStateOf(TimeUtils.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            now.longValue = TimeUtils.now()
+        }
+    }
+    val report = { fromSystem: Boolean ->
+        if (!reporting) {
+            reporting = true
+            scope.launch {
+                try {
+                    reportBug(context, fromSystem)
+                } finally {
+                    reporting = false
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { if (reportBugOnStart) report(false) }
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                subtitle = { Text(stringResource(R.string.prevent_list) + " · " + model.prevents.size) },
+                actions = {
+                    IconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.report_bug)) },
+                                onClick = { menu = false; report(model.status == Model.Status.Ready) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.about)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_info), null) },
+                                onClick = { menu = false; about = true },
+                            )
+                        }
+                    }
+                },
+                scrollBehavior = scroll,
+            )
+        },
+        bottomBar = {
+            ShortNavigationBar {
+                listOf(R.string.title_user_app to R.drawable.ic_user, R.string.title_system_app to R.drawable.ic_android)
+                    .forEachIndexed { page, (label, icon) ->
+                        ShortNavigationBarItem(
+                            selected = pager.currentPage == page,
+                            onClick = { scope.launch { pager.animateScrollToPage(page) } },
+                            icon = { Icon(painterResource(icon), null) },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+            }
+        },
+    ) { padding ->
+        when (val status = model.status) {
+            Model.Status.Loading -> Column(
+                Modifier.fillMaxSize().padding(padding),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ContainedLoadingIndicator(Modifier.size(72.dp))
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(R.string.retrieving), style = MaterialTheme.typography.bodyLarge)
+            }
+            is Model.Status.Disabled -> DisabledDialog(status.message) { report(false) }
+            Model.Status.Ready -> HorizontalPager(pager, Modifier.padding(padding), beyondViewportPageCount = 1) { page ->
+                AppList(model, system = page == 1, now = now, onReboot = { reboot = true })
+            }
+        }
+    }
+
+    if (about) {
+        AlertDialog(
+            onDismissRequest = { about = false },
+            icon = { Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(48.dp)) },
+            title = { Text(stringResource(R.string.app_name)) },
+            text = { Text(stringResource(R.string.about_message, BuildConfig.VERSION_NAME)) },
+            confirmButton = { TextButton(onClick = { about = false }) { Text(stringResource(android.R.string.ok)) } },
+        )
+    }
+    if (reboot) {
+        AlertDialog(
+            onDismissRequest = { reboot = false },
+            title = { Text(stringResource(R.string.reboot)) },
+            text = { Text(stringResource(R.string.are_you_sure)) },
+            confirmButton = {
+                TextButton(onClick = { reboot = false; model.sendSimple(PreventIntent.ACTION_REBOOT) }) { Text(stringResource(android.R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { reboot = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun DisabledDialog(message: String, onReport: () -> Unit) {
+    val activity = LocalContext.current as Activity
+    AlertDialog(
+        onDismissRequest = { activity.finish() },
+        icon = { Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(48.dp)) },
+        title = { Text(stringResource(R.string.app_name) + " (" + BuildConfig.VERSION_NAME + ")") },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = {
+                if (message == activity.getString(R.string.install_internal)) {
+                    activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
+                }
+                activity.finish()
+            }) { Text(stringResource(android.R.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onReport) { Text(stringResource(R.string.report_bug)) } },
+    )
+}
+
+@Composable
+private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: () -> Unit) {
+    val apps by remember(system) { derivedStateOf { model.apps.filter { it.system == system } } }
+    val groups by remember(system) { derivedStateOf { apps.partition { model.running.containsKey(it.pkg) } } }
+    var showRunning by rememberSaveable { mutableStateOf(true) }
+    var showStopped by rememberSaveable { mutableStateOf(true) }
+    val version = model.frameworkVersion
+    val mismatch = !version.isNullOrEmpty() && !version.equals(BuildConfig.VERSION_NAME, ignoreCase = true)
+    val state = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = model.refreshing,
+        onRefresh = { model.refresh() },
+        state = state,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = model.refreshing, modifier = Modifier.align(Alignment.TopCenter))
+        },
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
+            if (mismatch) item("reboot") { RebootCard(onReboot, Modifier.animateItem()) }
+            section("running", R.string.running, groups.first, showRunning, { showRunning = !showRunning }, model, now)
+            section("stopped", R.string.dead, groups.second, showStopped, { showStopped = !showStopped }, model, now)
+        }
+    }
+}
+
+private fun LazyListScope.section(
+    key: String, title: Int, apps: List<App>, expanded: Boolean, onToggle: () -> Unit, model: Model, now: State<Long>,
+) {
+    item(key) { SectionHeader(stringResource(title), apps.size, expanded, onToggle, Modifier.animateItem()) }
+    if (expanded) {
+        itemsIndexed(apps, key = { _, app -> app.pkg }) { index, app -> AppItem(app, index, apps.size, model, now, Modifier.animateItem()) }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, count: Int, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "chevron")
+    Row(
+        modifier.fillMaxWidth().clip(CircleShape).clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("$title · $count", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun AppItem(app: App, index: Int, count: Int, model: Model, now: State<Long>, modifier: Modifier) {
+    val checked = model.prevents.containsKey(app.pkg)
+    SegmentedListItem(
+        checked = checked,
+        onCheckedChange = { model.setPrevent(app.pkg, it) },
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        modifier = modifier,
+        leadingContent = { AppIcon(app.info) },
+        supportingContent = { StatusText(model.running[app.pkg], now) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+    ) {
+        Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun StatusText(status: Set<Long>?, now: State<Long>) {
+    val context = LocalContext.current
+    // only running apps show elapsed times, so only they read the ticker
+    Text(Model.format(context, status, if (status == null) 0 else now.value), maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun RebootCard(onReboot: () -> Unit, modifier: Modifier) {
+    ElevatedCard(modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.version_mismatch), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            FilledTonalButton(onClick = onReboot, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.reboot)) }
+        }
+    }
+}
+
+private object IconCache : LruCache<String, ImageBitmap>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
+
+/** Icons are decoded lazily, off the main thread, and only for visible rows. */
+@Composable
+private fun AppIcon(info: ApplicationInfo) {
+    val context = LocalContext.current
+    val size = with(LocalDensity.current) { 40.dp.roundToPx() }
+    val icon by produceState<ImageBitmap?>(IconCache.get(info.packageName), info.packageName) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val drawable = info.loadIcon(context.packageManager)
+                    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    drawable.setBounds(0, 0, size, size)
+                    drawable.draw(Canvas(bitmap))
+                    bitmap.asImageBitmap().also { IconCache.put(info.packageName, it) }
+                }.getOrNull()
+            }
+        }
+    }
+    val bitmap = icon
+    if (bitmap != null) Image(bitmap, null, Modifier.size(40.dp)) else Spacer(Modifier.size(40.dp))
+}
+
+// ---------------------------------------------------------------- settings
+
+private val PREVENT_SWITCHES = listOf(
+    PreventIntent.KEY_DESTROY_PROCESSES to (R.string.destroy_processes to R.string.destroy_processes_summary),
+    PreventIntent.KEY_BACKUP_PREVENT_LIST to (R.string.backup to R.string.backup_prevent_list),
+    PreventIntent.KEY_LOCK_SYNC_SETTINGS to (R.string.lock_sync to R.string.lock_sync_settings),
+    PreventIntent.KEY_AUTO_PREVENT to (R.string.auto_prevent to R.string.auto_update_prevent),
+    PreventIntent.KEY_FORCE_STOP_TIMEOUT to (R.string.force_stop_label to 0),
+    PreventIntent.KEY_ALLOW_EMPTY_SENDER to (R.string.allow_empty_sender to R.string.allow_empty_sender_in_service),
+    PreventIntent.KEY_STOP_SIGNATURE_APPS to (R.string.force_stop_signature_apps to R.string.force_stop_uncheckable_signature_apps),
+    PreventIntent.KEY_OPTIMIZE_AUDIO to (R.string.optimize_audio to R.string.optimize_audio_focused_app),
+    PreventIntent.KEY_OPTIMIZE_VPN to (R.string.optimize_vpn to R.string.optimize_vpn_established_app),
+)
+
+@Composable
+private fun SettingsScreen(model: Model, color: Int, onColor: (Int) -> Unit, onBack: () -> Unit) {
+    val activity = LocalContext.current as Activity
+    val prefs = remember { activity.prefs() }
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val onChanged = { key: String ->
+        model.pushConfiguration()
+        if (key == PreventIntent.KEY_BACKUP_PREVENT_LIST) model.backupIfNeeded()
+    }
+    Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            MediumFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.settings)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_arrow_back), null) }
+                },
+                scrollBehavior = scroll,
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
+            item { Title(R.string.appearance) }
+            item {
+                var mode by remember { mutableIntStateOf(ThemeSettings.mode(activity)) }
+                ThemeMode(mode) {
+                    mode = it
+                    ThemeSettings.setMode(activity, it)
+                }
+            }
+            item { ThemeColor(color, onColor) }
+            item { Title(R.string.prevent_list) }
+            itemsIndexed(PREVENT_SWITCHES) { index, (key, texts) ->
+                val shapes = ListItemDefaults.segmentedShapes(index, PREVENT_SWITCHES.size)
+                if (key == PreventIntent.KEY_FORCE_STOP_TIMEOUT) {
+                    ForceStopItem(prefs, shapes, onChanged)
+                } else {
+                    var checked by remember { mutableStateOf(prefs.bool(key)) }
+                    SegmentedListItem(
+                        checked = checked,
+                        onCheckedChange = {
+                            checked = it
+                            prefs.edit().putBoolean(key, it).apply()
+                            onChanged(key)
+                        },
+                        shapes = shapes,
+                        supportingContent = { Text(stringResource(texts.second)) },
+                        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+                    ) { Text(stringResource(texts.first)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Title(text: Int) {
+    Text(
+        stringResource(text),
+        Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** Connected button group: follow system / light / dark. */
+@Composable
+private fun ThemeMode(mode: Int, onMode: (Int) -> Unit) {
+    val labels = listOf(R.string.theme_auto, R.string.theme_light, R.string.theme_dark)
+    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+        Text(stringResource(R.string.dark_theme), Modifier.padding(start = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            labels.forEachIndexed { i, label ->
+                ToggleButton(
+                    checked = mode == i,
+                    onCheckedChange = { if (it && mode != i) onMode(i) },
+                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                    shapes = when (i) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                ) { Text(stringResource(label), maxLines = 1) }
+            }
+        }
+    }
+}
+
+private val RAINBOW = listOf(Color(0xFFEA4335), Color(0xFFFBBC04), Color(0xFF34A853), Color(0xFF4285F4), Color(0xFFA142F4), Color(0xFFEA4335))
+
+/** Seed color swatches; the first one is Monet (12+) or the wallpaper color (10/11). */
+@Composable
+private fun ThemeColor(selected: Int, onSelect: (Int) -> Unit) {
+    val dynamicLabel = stringResource(if (ThemeSettings.hasMonet) R.string.color_dynamic else R.string.color_wallpaper)
+    Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.theme_color), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(listOf(0) + ThemeSettings.SEEDS) { seed ->
+                val isSelected = seed == selected
+                val shape = if (isSelected) MaterialShapes.Cookie9Sided.toShape() else CircleShape
+                val fill = if (seed == 0) Modifier.background(Brush.sweepGradient(RAINBOW), shape) else Modifier.background(Color(seed), shape)
+                Box(
+                    Modifier.size(48.dp).clip(shape).then(fill)
+                        .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(seed) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSelected) Icon(painterResource(R.drawable.ic_check), if (seed == 0) dynamicLabel else null, tint = Color.White)
+                }
+            }
+        }
+        Text(
+            if (selected == 0) dynamicLabel else "#%06X".format(selected and 0xFFFFFF),
+            Modifier.padding(start = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ForceStopItem(prefs: android.content.SharedPreferences, shapes: androidx.compose.material3.ListItemShapes, onChanged: (String) -> Unit) {
+    val values = stringArrayResource(R.array.force_stop_values)
+    val entries = stringArrayResource(R.array.force_stop_entries)
+    var timeout by remember { mutableLongStateOf(prefs.forceStopTimeout) }
+    var open by remember { mutableStateOf(false) }
+    val index = values.indexOf(timeout.toString()).coerceAtLeast(0)
+    SegmentedListItem(
+        onClick = { open = true },
+        shapes = shapes,
+        supportingContent = { Text(if (index == 0) entries[0] else stringResource(R.string.force_stop_summary, entries[index])) },
+    ) { Text(stringResource(R.string.force_stop_label)) }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(R.string.force_stop_label)) },
+            text = {
+                Column {
+                    entries.forEachIndexed { i, entry ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(CircleShape)
+                                .selectable(selected = i == index, role = Role.RadioButton) {
+                                    timeout = values[i].toLong()
+                                    prefs.edit().putString(PreventIntent.KEY_FORCE_STOP_TIMEOUT, values[i]).apply()
+                                    onChanged(PreventIntent.KEY_FORCE_STOP_TIMEOUT)
+                                    open = false
+                                }
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = i == index, onClick = null)
+                            Text(entry, Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
+}

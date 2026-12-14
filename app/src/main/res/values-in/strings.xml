@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Brevent</string>
+    <string name="install_internal">\"Brevent\" harus dipasang di penyimpanan internal.</string>
+    <string name="no_patched">Please patch your ROM with "Brevent" (English).</string>
+    <string name="no_prevents">Tolong atur daftar pencegahan.</string>
+    <string name="updated_prevents">Daftar pencegahan diupdate ke %1$d</string>
+    <string name="not_supported">ROM tidak didukung, tolong laporkan kesalahan.</string>
+    <string name="version_mismatch">Tolong boot ulang untuk mengaktifkan versi sekarang</string>
+    <string name="reboot">Boot ulang</string>
+    <string name="are_you_sure">Apa kamu yakin?</string>
+    <string name="prevent_list">Daftar Pencegahan</string>
+    <string name="retrieving">Mengambil status, silahkan tunggu. . .</string>
+    <string name="not_running">(tidak berjalan)</string>
+    <string name="importance_background">Latar belakang</string>
+    <string name="importance_foreground">Latar depan</string>
+    <string name="importance_empty">Kosong</string>
+    <string name="importance_perceptible">Terlihat</string>
+    <string name="importance_service">Layanan</string>
+    <string name="importance_visible">Nyata</string>
+    <string name="importance_gone">Hilang</string>
+    <string name="importance_foreground_service">Latar depan Layanan</string>
+    <string name="importance_top_sleeping">Tidur tertinggi</string>
+    <string name="importance_service_not_started">Layanan (Belum dimulai)</string>
+    <string name="importance_inactive">Tidak aktif</string>
+    <string name="destroy_processes">Jangan simpan proses</string>
+    <string name="destroy_processes_summary">Paksa berhenti aplikasi setelah pengguna meniadakan semua aktifitas (disarankan off)</string>
+    <string name="backup">Cadangkan</string>
+    <string name="backup_prevent_list">Cadangkan daftar pencegahan ke penyimpanan eksternal</string>
+    <string name="lock_sync">Kunci Sync</string>
+    <string name="lock_sync_settings">Cegah aplikasi dari menyalakan item sync yang dinonaktifkan</string>
+    <string name="auto_prevent">Mencegah otomatis</string>
+    <string name="auto_update_prevent">Otomatis mencegah aplikasi baru</string>
+    <string name="allow_empty_sender">Ijinkan pengirim tak diketahui</string>
+    <string name="allow_empty_sender_in_service">Ijinkan pengirim tak diketahui untuk memulai layanan, yang berguna untuk membuka beberapa aplikasi secara langsung melalui pemberitahuan atau widget, bagaimanapun, itu mungkin mempunyai efek samping</string>
+    <string name="force_stop_signature_apps">Paksa berhenti aplikasi sistem penting</string>
+    <string name="force_stop_uncheckable_signature_apps">Itu tidak terkontrol</string>
+    <string name="force_stop_label">Paksa berhenti aplikasi latar belakang</string>
+    <string name="force_stop_summary">Layar mati, dan setelah %1$s ketidakaktifan dengan aplikasi latar belakang</string>
+    <string name="force_stop_never">Jangan pernah (Disarankan)</string>
+    <string name="force_stop_5min">5 menit</string>
+    <string name="force_stop_10min">10 menit</string>
+    <string name="force_stop_15min">15 menit</string>
+    <string name="force_stop_30min">30 menit</string>
+    <string name="force_stop_1hour">1 jam</string>
+    <string name="report_bug">Laporkan kesalahan</string>
+</resources>
