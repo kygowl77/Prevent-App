@@ -76,4 +76,22 @@
     <string name="search_apps">Search apps</string>
     <string name="clear_search">Clear</string>
     <string name="no_matching_apps">No matching apps</string>
+    <string name="filter_all">All</string>
+    <string name="filter_prevented">Prevented</string>
+    <string name="filter_allowed">Allowed</string>
+    <string name="summary_subtitle">%1$d prevented · %2$d running</string>
+    <string name="settings_subtitle">Framework v%1$s</string>
+    <string name="settings_behavior">Prevention</string>
+    <string name="settings_optimize">Optimization &amp; Backup</string>
+    <string name="empty_prevented">No prevented apps here</string>
+    <string name="empty_allowed">All apps here are prevented</string>
+    <string name="show_all_apps">Show all</string>
+    <string name="protected_app">Protected</string>
+    <string name="color_violet">Lavender</string>
+    <string name="color_ocean">Ocean Blue</string>
+    <string name="color_teal">Celadon Teal</string>
+    <string name="color_forest">Forest Green</string>
+    <string name="color_amber">Warm Amber</string>
+    <string name="color_crimson">Crimson</string>
+    <string name="color_rose">Berry Rose</string>
 </resources>

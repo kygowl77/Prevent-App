@@ -4,7 +4,8 @@
     android:autoMirrored="true"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Material Symbols Rounded arrow_back -->
     <path
         android:fillColor="#FF000000"
-        android:pathData="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z" />
+        android:pathData="M7.825,13l4.9,4.9q0.3,0.3 0.288,0.7t-0.313,0.7q-0.3,0.275 -0.7,0.288t-0.7,-0.288l-6.6,-6.6q-0.15,-0.15 -0.213,-0.325T4.425,12q0,-0.2 0.063,-0.375t0.212,-0.325l6.6,-6.6q0.275,-0.275 0.688,-0.275t0.712,0.275q0.3,0.3 0.3,0.713t-0.3,0.712L7.825,11H19q0.425,0 0.713,0.288T20,12q0,0.425 -0.288,0.713T19,13H7.825Z" />
 </vector>

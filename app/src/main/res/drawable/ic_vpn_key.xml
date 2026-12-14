@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Material Symbols Rounded vpn_key (filled) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M7,18q-2.5,0 -4.25,-1.75T1,12q0,-2.5 1.75,-4.25T7,6q2.025,0 3.638,1.15T12.7,10H21q0.825,0 1.413,0.588T23,12v1q0,0.425 -0.288,0.713T22,14h-1v2q0,0.425 -0.288,0.713T20,17h-2q-0.425,0 -0.712,-0.288T17,16v-2h-4.3q-0.45,1.7 -2.062,2.85T7,18ZM7,14q0.825,0 1.413,-0.587T9,12q0,-0.825 -0.587,-1.412T7,10q-0.825,0 -1.412,0.588T5,12q0,0.825 0.588,1.413T7,14Z" />
+</vector>

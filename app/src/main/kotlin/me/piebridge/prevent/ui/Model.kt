@@ -316,13 +316,41 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
             9004 to R.string.extra_input_method,
         ).mapKeys { it.key.toLong() }
 
+        private val SPECIAL_TAGS = linkedMapOf(
+            9001L to R.string.extra_audio_focused,
+            9002L to R.string.extra_vpn_established,
+            9003L to R.string.extra_launcher,
+            9004L to R.string.extra_input_method,
+        )
+
+        internal data class RunningStatusInfo(val summary: String, val tags: List<Int>)
+
+        /** Splits running status into primary importance/elapsed summary and highlight tag resources (Audio/VPN/etc.). */
+        fun describeRunning(context: Context, status: Set<Long>?, now: Long): RunningStatusInfo? {
+            status ?: return null
+            val service = RunningAppProcessInfo.IMPORTANCE_SERVICE.toLong()
+            val values = if (service in status && -service in status) status - (-service) else status
+            val tags = ArrayList<Int>(2)
+            val parts = ArrayList<String>(values.size)
+            for (v in values) {
+                val tag = SPECIAL_TAGS[v]
+                if (tag != null) {
+                    if (tag !in tags) tags.add(tag)
+                } else {
+                    val label = STATUS[v]?.let { context.getString(it) } ?: DateUtils.formatElapsedTime(now - abs(v))
+                    if (label !in parts) parts.add(label)
+                }
+            }
+            return RunningStatusInfo(parts.joinToString(" · "), tags)
+        }
+
         /** "Service, 05:23": importance codes, plus time since the user left the app. */
         fun format(context: Context, status: Set<Long>?, now: Long): String {
             status ?: return context.getString(R.string.not_running)
             val service = RunningAppProcessInfo.IMPORTANCE_SERVICE.toLong()
             val values = if (service in status && -service in status) status - (-service) else status
             return values.map { v -> STATUS[v]?.let { context.getString(it) } ?: DateUtils.formatElapsedTime(now - abs(v)) }
-                .distinct().joinToString(", ")
+                .distinct().joinToString(" · ")
         }
     }
 }

@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Material Symbols Rounded music_note -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M10,21q-1.65,0 -2.825,-1.175T6,17q0,-1.65 1.175,-2.825T10,13q0.575,0 1.063,0.138t0.937,0.412V4q0,-0.425 0.288,-0.712T13,3h4q0.425,0 0.713,0.288T18,4v2q0,0.425 -0.288,0.713T17,7h-3v10q0,1.65 -1.175,2.825T10,21Z" />
+</vector>

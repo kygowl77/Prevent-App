@@ -13,11 +13,20 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.materialkolor.material3.rememberDynamicColorScheme
+import me.piebridge.prevent.R
+
+internal data class ColorSeed(val argb: Int, val labelRes: Int)
 
 internal object ThemeSettings {
     const val KEY_MODE = "theme_mode" // 0: follow system, 1: light, 2: dark
@@ -28,7 +37,18 @@ internal object ThemeSettings {
     const val MODE_DARK = 2
 
     private const val FALLBACK_SEED = 0xFF6750A4.toInt()
-    val SEEDS = longArrayOf(0xFF6750A4, 0xFF0061A4, 0xFF006A6A, 0xFF386A20, 0xFF7D5700, 0xFFB3261E, 0xFF984061).map { it.toInt() }
+
+    val COLOR_SEEDS = listOf(
+        ColorSeed(0xFF6750A4.toInt(), R.string.color_violet),
+        ColorSeed(0xFF0061A4.toInt(), R.string.color_ocean),
+        ColorSeed(0xFF006A6A.toInt(), R.string.color_teal),
+        ColorSeed(0xFF386A20.toInt(), R.string.color_forest),
+        ColorSeed(0xFF7D5700.toInt(), R.string.color_amber),
+        ColorSeed(0xFFB3261E.toInt(), R.string.color_crimson),
+        ColorSeed(0xFF984061.toInt(), R.string.color_rose),
+    )
+
+    val SEEDS: List<Int> = COLOR_SEEDS.map { it.argb }
 
     /** Android 12+ has Monet; below that "dynamic" means a scheme generated from the wallpaper's primary color. */
     val hasMonet get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -38,6 +58,8 @@ internal object ThemeSettings {
     fun color(context: Context) = context.prefs().getInt(KEY_COLOR, 0)
 
     fun setColor(context: Context, color: Int) = context.prefs().edit().putInt(KEY_COLOR, color).apply()
+
+    fun labelResForSeed(seed: Int): Int? = COLOR_SEEDS.firstOrNull { it.argb == seed }?.labelRes
 
     /**
      * Light/dark through the platform: per-app night mode (UiModeManager) on 12+,
@@ -74,41 +96,92 @@ internal object ThemeSettings {
     }.getOrNull() ?: FALLBACK_SEED
 }
 
+@Immutable
+internal data class PreventSurfaces(
+    val isDark: Boolean,
+    val canvas: Color,
+    val card: Color,
+    val chrome: Color,
+    val sectionRunning: Color,
+    val sectionRunningContent: Color,
+    val sectionStopped: Color,
+    val sectionStoppedContent: Color,
+    val iconBadge: Color,
+    val iconBadgeContent: Color,
+    val hairline: Color,
+)
+
+internal val LocalPreventSurfaces = staticCompositionLocalOf<PreventSurfaces> {
+    error("LocalPreventSurfaces not provided")
+}
+
 /**
- * Infuses neutral surface roles with the active theme's primary hue so the whole UI
- * feels cohesively tinted toward the selected color (MD3 Expressive tonal hierarchy),
- * avoiding sterile pure-white cards in light mode (~#ECF5F8 for blue/cyan themes).
+ * Infuses neutral surface roles with the active theme's primary hue so every surface step
+ * forms an unmistakably cohesive Material 3 Expressive tonal hierarchy in both light and dark modes.
  */
 private fun ColorScheme.withExpressiveSurfaceTint(dark: Boolean): ColorScheme = if (!dark) {
     val base = Color.White
     val tint = primary
     copy(
-        background = lerp(base, tint, 0.025f),
-        surface = lerp(base, tint, 0.025f),
+        background = lerp(base, tint, 0.028f),
+        surface = lerp(base, tint, 0.028f),
         surfaceContainerLowest = lerp(base, tint, 0.045f),
-        surfaceContainerLow = lerp(base, tint, 0.075f),
+        surfaceContainerLow = lerp(base, tint, 0.072f),
         surfaceContainer = lerp(base, tint, 0.105f),
-        surfaceContainerHigh = lerp(base, tint, 0.135f),
-        surfaceContainerHighest = lerp(base, tint, 0.175f),
-        surfaceVariant = lerp(surfaceVariant, primaryContainer, 0.25f),
+        surfaceContainerHigh = lerp(base, tint, 0.138f),
+        surfaceContainerHighest = lerp(base, tint, 0.180f),
+        surfaceVariant = lerp(surfaceVariant, primaryContainer, 0.28f),
+        outlineVariant = lerp(outlineVariant, tint, 0.16f),
     )
 } else {
     val tint = primary
     copy(
-        background = lerp(Color(0xFF0E1114), tint, 0.045f),
-        surface = lerp(Color(0xFF0E1114), tint, 0.045f),
-        surfaceContainerLowest = lerp(Color(0xFF0A0D10), tint, 0.03f),
-        surfaceContainerLow = lerp(Color(0xFF14181D), tint, 0.075f),
-        surfaceContainer = lerp(Color(0xFF1A2026), tint, 0.105f),
-        surfaceContainerHigh = lerp(Color(0xFF202830), tint, 0.135f),
-        surfaceContainerHighest = lerp(Color(0xFF27313B), tint, 0.175f),
-        surfaceVariant = lerp(surfaceVariant, primaryContainer, 0.20f),
+        background = lerp(Color(0xFF0E0F12), tint, 0.040f),
+        surface = lerp(Color(0xFF0E0F12), tint, 0.040f),
+        surfaceContainerLowest = lerp(Color(0xFF0A0B0D), tint, 0.028f),
+        surfaceContainerLow = lerp(Color(0xFF14161A), tint, 0.068f),
+        surfaceContainer = lerp(Color(0xFF191B20), tint, 0.095f),
+        surfaceContainerHigh = lerp(Color(0xFF1F2228), tint, 0.125f),
+        surfaceContainerHighest = lerp(Color(0xFF272B33), tint, 0.165f),
+        surfaceVariant = lerp(surfaceVariant, primaryContainer, 0.22f),
+        outlineVariant = lerp(outlineVariant, tint, 0.18f),
+    )
+}
+
+private fun ColorScheme.toPreventSurfaces(dark: Boolean): PreventSurfaces {
+    val card = if (dark) surfaceContainerHigh else surfaceContainerLow
+    val chrome = if (dark) surfaceContainer else surfaceContainerHigh
+    return PreventSurfaces(
+        isDark = dark,
+        canvas = surface,
+        card = card,
+        chrome = chrome,
+        sectionRunning = if (dark) {
+            lerp(primaryContainer, surfaceContainerHighest, 0.45f)
+        } else {
+            lerp(primaryContainer, secondaryContainer, 0.35f)
+        },
+        sectionRunningContent = if (dark) onPrimaryContainer else onPrimaryContainer,
+        sectionStopped = if (dark) {
+            lerp(surfaceContainerHighest, secondaryContainer, 0.28f)
+        } else {
+            lerp(surfaceContainerHigh, secondaryContainer, 0.35f)
+        },
+        sectionStoppedContent = onSecondaryContainer,
+        iconBadge = if (dark) {
+            lerp(primaryContainer, surfaceContainerHighest, 0.42f)
+        } else {
+            lerp(primaryContainer, card, 0.28f)
+        },
+        iconBadgeContent = if (dark) onPrimaryContainer else primary,
+        hairline = outlineVariant.copy(alpha = if (dark) 0.45f else 0.55f),
     )
 }
 
 @Composable
 internal fun PreventTheme(color: Int, content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val view = LocalView.current
     val dark = isSystemInDarkTheme()
     val rawScheme = if (color == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -117,5 +190,19 @@ internal fun PreventTheme(color: Int, content: @Composable () -> Unit) {
         rememberDynamicColorScheme(seedColor = Color(seed), isDark = dark)
     }
     val scheme = remember(rawScheme, dark) { rawScheme.withExpressiveSurfaceTint(dark) }
-    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), content = content)
+    val surfaces = remember(scheme, dark) { scheme.toPreventSurfaces(dark) }
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
+
+    MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive()) {
+        CompositionLocalProvider(LocalPreventSurfaces provides surfaces, content = content)
+    }
 }

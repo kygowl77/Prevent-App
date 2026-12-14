@@ -62,4 +62,22 @@
     <string name="search_apps">搜尋應用或套件名</string>
     <string name="clear_search">清除</string>
     <string name="no_matching_apps">沒有符合的應用</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_prevented">已阻止</string>
+    <string name="filter_allowed">未阻止</string>
+    <string name="summary_subtitle">已阻止 %1$d · 執行中 %2$d</string>
+    <string name="settings_subtitle">框架版本 v%1$s</string>
+    <string name="settings_behavior">攔截行為</string>
+    <string name="settings_optimize">智慧優化與備份</string>
+    <string name="empty_prevented">目前分類暫無已阻止的應用</string>
+    <string name="empty_allowed">目前分類應用已全部阻止</string>
+    <string name="show_all_apps">檢視全部</string>
+    <string name="protected_app">系統保護</string>
+    <string name="color_violet">靜謐紫</string>
+    <string name="color_ocean">海天藍</string>
+    <string name="color_teal">青瓷綠</string>
+    <string name="color_forest">森嶼綠</string>
+    <string name="color_amber">琥珀金</string>
+    <string name="color_crimson">緋紅</string>
+    <string name="color_rose">莓果粉</string>
 </resources>

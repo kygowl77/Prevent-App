@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Material Symbols Rounded search with centered rounded cross -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M9.5,16q-2.725,0 -4.612,-1.888T3,9.5q0,-2.725 1.888,-4.612T9.5,3q2.725,0 4.613,1.888T16,9.5q0,1.1 -0.35,2.075T14.7,13.3l5.6,5.6q0.275,0.275 0.275,0.7t-0.275,0.7q-0.275,0.275 -0.7,0.275t-0.7,-0.275l-5.6,-5.6q-0.75,0.6 -1.725,0.95T9.5,16ZM9.5,14q1.875,0 3.188,-1.312T14,9.5q0,-1.875 -1.312,-3.187T9.5,5q-1.875,0 -3.187,1.313T5,9.5q0,1.875 1.313,3.188T9.5,14Z" />
+    <path
+        android:pathData="M7.6,7.6L11.4,11.4M11.4,7.6L7.6,11.4"
+        android:strokeWidth="1.9"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round" />
+</vector>

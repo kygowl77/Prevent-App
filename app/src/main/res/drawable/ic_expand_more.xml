@@ -1,10 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:autoMirrored="false"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Material Symbols Rounded keyboard_arrow_down -->
     <path
         android:fillColor="#FF000000"
-        android:pathData="M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z" />
+        android:pathData="M12,14.975q-0.2,0 -0.375,-0.062T11.3,14.7l-4.6,-4.6q-0.275,-0.275 -0.275,-0.7t0.275,-0.7q0.275,-0.275 0.7,-0.275t0.7,0.275l3.9,3.9l3.9,-3.9q0.275,-0.275 0.7,-0.275t0.7,0.275q0.275,0.275 0.275,0.7t-0.275,0.7l-4.6,4.6q-0.15,0.15 -0.325,0.213t-0.375,0.062Z" />
 </vector>
