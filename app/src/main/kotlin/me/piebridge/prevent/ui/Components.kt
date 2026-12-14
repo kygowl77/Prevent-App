@@ -75,6 +75,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -466,12 +470,30 @@ internal fun AppItem(
     }
 }
 
+/**
+ * Collapses FirstBaseline and LastBaseline to one shared line so Material 3's SegmentedListItem
+ * never mistakes a single-line Row mixing body text and StatusChip for multiline (3-line, 88dp) content.
+ */
+private fun Modifier.singleLineBaseline(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val baseline = placeable[FirstBaseline]
+    val alignmentLines: Map<AlignmentLine, Int> = if (baseline != AlignmentLine.Unspecified) {
+        mapOf(FirstBaseline to baseline, LastBaseline to baseline)
+    } else {
+        emptyMap()
+    }
+    layout(placeable.width, placeable.height, alignmentLines) {
+        placeable.placeRelative(0, 0)
+    }
+}
+
 @Composable
 private fun RunningStatusLine(status: Set<Long>?, now: State<Long>, canPrevent: Boolean) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val minLineHeight = with(LocalDensity.current) { 20.sp.toDp() }
     val rowModifier = Modifier
+        .singleLineBaseline()
         .fillMaxWidth()
         .heightIn(min = minLineHeight)
     val baseStyle = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp)
