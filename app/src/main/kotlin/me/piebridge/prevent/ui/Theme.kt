@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -14,6 +15,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.material3.rememberDynamicColorScheme
 
@@ -72,15 +74,48 @@ internal object ThemeSettings {
     }.getOrNull() ?: FALLBACK_SEED
 }
 
+/**
+ * Infuses neutral surface roles with the active theme's primary hue so the whole UI
+ * feels cohesively tinted toward the selected color (MD3 Expressive tonal hierarchy),
+ * avoiding sterile pure-white cards in light mode (~#ECF5F8 for blue/cyan themes).
+ */
+private fun ColorScheme.withExpressiveSurfaceTint(dark: Boolean): ColorScheme = if (!dark) {
+    val base = Color.White
+    val tint = primary
+    copy(
+        background = lerp(base, tint, 0.025f),
+        surface = lerp(base, tint, 0.025f),
+        surfaceContainerLowest = lerp(base, tint, 0.045f),
+        surfaceContainerLow = lerp(base, tint, 0.075f),
+        surfaceContainer = lerp(base, tint, 0.105f),
+        surfaceContainerHigh = lerp(base, tint, 0.135f),
+        surfaceContainerHighest = lerp(base, tint, 0.175f),
+        surfaceVariant = lerp(surfaceVariant, primaryContainer, 0.25f),
+    )
+} else {
+    val tint = primary
+    copy(
+        background = lerp(Color(0xFF0E1114), tint, 0.045f),
+        surface = lerp(Color(0xFF0E1114), tint, 0.045f),
+        surfaceContainerLowest = lerp(Color(0xFF0A0D10), tint, 0.03f),
+        surfaceContainerLow = lerp(Color(0xFF14181D), tint, 0.075f),
+        surfaceContainer = lerp(Color(0xFF1A2026), tint, 0.105f),
+        surfaceContainerHigh = lerp(Color(0xFF202830), tint, 0.135f),
+        surfaceContainerHighest = lerp(Color(0xFF27313B), tint, 0.175f),
+        surfaceVariant = lerp(surfaceVariant, primaryContainer, 0.20f),
+    )
+}
+
 @Composable
 internal fun PreventTheme(color: Int, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
-    val scheme = if (color == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val rawScheme = if (color == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         val seed = if (color != 0) color else remember { ThemeSettings.wallpaperColor(context) }
         rememberDynamicColorScheme(seedColor = Color(seed), isDark = dark)
     }
+    val scheme = remember(rawScheme, dark) { rawScheme.withExpressiveSurfaceTint(dark) }
     MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), content = content)
 }

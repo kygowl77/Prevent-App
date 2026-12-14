@@ -10,12 +10,20 @@ import android.provider.Settings
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,11 +101,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -120,28 +130,35 @@ import me.piebridge.prevent.R
 import me.piebridge.prevent.common.PreventIntent
 import me.piebridge.prevent.common.TimeUtils
 
-// Material 3 Expressive surface tone hierarchy (matches Android 16 Pixel Settings polarity):
-// Light: surfaceContainer canvas + pure white surfaceContainerLowest cards + surfaceContainerHigh chrome.
-// Dark:  deep surface canvas + elevated surfaceContainerHigh cards + surfaceContainer chrome.
+// Material 3 Expressive theme-tinted surface hierarchy (surfaces are pre-tinted in Theme.kt):
+// Light: airy tinted surface canvas + ~#ECF5F8 surfaceContainerLow cards + surfaceContainerHigh chrome.
+// Dark:  deep tinted surface canvas + lifted surfaceContainerHigh cards + surfaceContainer chrome.
 @Composable
 private fun isDarkScheme(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
 @Composable
-private fun md3eCanvasColor(): Color {
-    val cs = MaterialTheme.colorScheme
-    return if (isDarkScheme()) cs.surface else cs.surfaceContainer
-}
+private fun md3eCanvasColor(): Color = MaterialTheme.colorScheme.surface
 
 @Composable
 private fun md3eCardColor(): Color {
     val cs = MaterialTheme.colorScheme
-    return if (isDarkScheme()) cs.surfaceContainerHigh else cs.surfaceContainerLowest
+    return if (isDarkScheme()) cs.surfaceContainerHigh else cs.surfaceContainerLow
 }
 
 @Composable
 private fun md3eChromeColor(): Color {
     val cs = MaterialTheme.colorScheme
     return if (isDarkScheme()) cs.surfaceContainer else cs.surfaceContainerHigh
+}
+
+@Composable
+private fun md3eSectionHeaderColor(): Color {
+    val cs = MaterialTheme.colorScheme
+    return if (isDarkScheme()) {
+        lerp(cs.secondaryContainer, cs.surfaceContainerHighest, 0.45f)
+    } else {
+        lerp(cs.secondaryContainer, cs.primaryContainer, 0.35f)
+    }
 }
 
 @Composable
@@ -200,34 +217,59 @@ private fun MainScreen(model: Model, onSettings: () -> Unit) {
         modifier = if (searching) Modifier else Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = canvasColor,
         topBar = {
-            if (searching) {
-                SearchTopBar(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onClose = { searching = false; query = "" },
-                    canvasColor = canvasColor,
-                    cardColor = cardColor,
-                )
-            } else {
-                LargeFlexibleTopAppBar(
-                    title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
-                    subtitle = { Text(stringResource(R.string.prevent_list) + " · " + model.prevents.size) },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = canvasColor,
-                        scrolledContainerColor = chromeColor,
-                    ),
-                    actions = {
-                        FilledTonalIconButton(onClick = { searching = true }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_apps))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        FilledTonalIconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
-                            Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    },
-                    scrollBehavior = scroll,
-                )
+            val motion = MaterialTheme.motionScheme
+            AnimatedContent(
+                targetState = searching,
+                transitionSpec = {
+                    if (targetState) {
+                        (slideInVertically(motion.defaultSpatialSpec()) { -it / 3 } +
+                            scaleIn(motion.defaultSpatialSpec(), initialScale = 0.94f) +
+                            fadeIn(motion.fastEffectsSpec()))
+                            .togetherWith(
+                                fadeOut(motion.fastEffectsSpec()) +
+                                    slideOutVertically(motion.fastSpatialSpec()) { -it / 4 },
+                            )
+                    } else {
+                        (fadeIn(motion.fastEffectsSpec()) +
+                            slideInVertically(motion.defaultSpatialSpec()) { -it / 4 })
+                            .togetherWith(
+                                slideOutVertically(motion.fastSpatialSpec()) { -it / 3 } +
+                                    scaleOut(motion.fastSpatialSpec(), targetScale = 0.94f) +
+                                    fadeOut(motion.fastEffectsSpec()),
+                            )
+                    }
+                },
+                label = "topBarSearch",
+            ) { isSearching ->
+                if (isSearching) {
+                    SearchTopBar(
+                        query = query,
+                        onQueryChange = { query = it },
+                        onClose = { searching = false; query = "" },
+                        canvasColor = canvasColor,
+                        cardColor = cardColor,
+                    )
+                } else {
+                    LargeFlexibleTopAppBar(
+                        title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
+                        subtitle = { Text(stringResource(R.string.prevent_list) + " · " + model.prevents.size) },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = canvasColor,
+                            scrolledContainerColor = chromeColor,
+                        ),
+                        actions = {
+                            FilledTonalIconButton(onClick = { searching = true }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_apps))
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            FilledTonalIconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
+                                Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        },
+                        scrollBehavior = scroll,
+                    )
+                }
             }
         },
         bottomBar = {
@@ -283,28 +325,55 @@ private fun SearchTopBar(
     cardColor: Color,
 ) {
     val focusRequester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val motion = MaterialTheme.motionScheme
+    val cs = MaterialTheme.colorScheme
+    val pillColor by animateColorAsState(
+        targetValue = if (focused) cs.surfaceContainerHighest else cardColor,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "searchPillBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (focused) cs.primary else cs.outlineVariant,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "searchPillBorder",
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (focused) 1.5.dp else 0.75.dp,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "searchPillBorderWidth",
+    )
+    val pillCorner by animateDpAsState(
+        targetValue = if (focused) 28.dp else 20.dp,
+        animationSpec = motion.defaultSpatialSpec(),
+        label = "searchPillCorner",
+    )
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Surface(color = canvasColor) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Surface(
-                shape = CircleShape,
-                color = cardColor,
-                tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(pillCorner),
+                color = pillColor,
+                border = BorderStroke(borderWidth, borderColor),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
             ) {
                 Row(
                     Modifier.fillMaxSize().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), null)
+                        Icon(painterResource(R.drawable.ic_arrow_back), null, tint = cs.primary)
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = query.isEmpty(),
+                            enter = fadeIn(motion.fastEffectsSpec()),
+                            exit = fadeOut(motion.fastEffectsSpec()),
+                        ) {
                             Text(
                                 stringResource(R.string.search_apps),
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -313,14 +382,21 @@ private fun SearchTopBar(
                             value = query,
                             onValueChange = onQueryChange,
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
+                            cursorBrush = SolidColor(cs.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { focused = it.isFocused },
                         )
                     }
-                    if (query.isNotEmpty()) {
+                    AnimatedVisibility(
+                        visible = query.isNotEmpty(),
+                        enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                        exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                    ) {
                         IconButton(onClick = { onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
+                            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search), tint = cs.onSurfaceVariant)
                         }
                     }
                 }
@@ -515,41 +591,64 @@ private fun SectionHeader(
     onInvert: () -> Unit,
     modifier: Modifier,
 ) {
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "chevron")
-    Row(
-        modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val motion = MaterialTheme.motionScheme
+    val cs = MaterialTheme.colorScheme
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, motion.defaultSpatialSpec(), label = "chevron")
+    val corner by animateDpAsState(if (expanded) 18.dp else 26.dp, motion.defaultSpatialSpec(), label = "sectionCorner")
+    Surface(
+        shape = RoundedCornerShape(corner),
+        color = md3eSectionHeaderColor(),
+        modifier = modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
     ) {
         Row(
-            Modifier.weight(1f).clip(CircleShape).clickable(onClick = onToggle).padding(horizontal = 8.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(20.dp).rotate(rotation), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.width(8.dp))
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    count.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            Row(
+                Modifier.weight(1f).clip(CircleShape).clickable(onClick = onToggle).padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_expand_more),
+                    null,
+                    Modifier.size(20.dp).rotate(rotation),
+                    tint = cs.onSecondaryContainer,
                 )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(shape = CircleShape, color = cs.primary) {
+                    Text(
+                        count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
             }
-        }
-        if (showSelectAll) {
-            TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all), maxLines = 1)
-            }
-            TextButton(onClick = onInvert, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                Text(stringResource(R.string.invert_selection), maxLines = 1)
+            if (showSelectAll) {
+                TextButton(
+                    onClick = onSelectAll,
+                    colors = ButtonDefaults.textButtonColors(contentColor = cs.onSecondaryContainer),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all), maxLines = 1, fontWeight = FontWeight.Medium)
+                }
+                TextButton(
+                    onClick = onInvert,
+                    colors = ButtonDefaults.textButtonColors(contentColor = cs.onSecondaryContainer),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.invert_selection), maxLines = 1, fontWeight = FontWeight.Medium)
+                }
             }
         }
     }
