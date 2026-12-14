@@ -76,6 +76,7 @@ internal object SystemHook {
     private var currentPackages: Set<String> = emptySet()
 
     private val checkingLock = Any()
+    private val currentLock = Any()
     private val checkingPackages = TreeSet<String>()
     private val checkingWhiteList = TreeSet<String>()
     private val serviceFutures = HashMap<String, ScheduledFuture<*>>()
@@ -166,7 +167,7 @@ internal object SystemHook {
     }
 
     fun currentPackages(): Set<String> {
-        if (expired) synchronized(this) {
+        if (expired) synchronized(currentLock) {
             if (expired) {
                 expired = false
                 currentPackages = runCatching { Tasks.currentPackages() }.getOrElse {

@@ -90,6 +90,7 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
     private val prefs = app.prefs()
     private var synced = false
     private var busy = false
+    private var labelsRefreshed = false
 
     /**
      * [initial]: full-screen loading. [quiet]: back from background, refresh state without an
@@ -250,7 +251,10 @@ internal class Model(private val app: Context, private val scope: CoroutineScope
             App(info.packageName, label, PackageUtils.isSystemPackage(info.flags), info)
         }.sortedWith { a, b -> collator.compare(a.label, b.label) }.also {
             edit.apply()
-            scope.launch(Dispatchers.IO) { refreshLabels(it) }
+            if (!labelsRefreshed) {
+                labelsRefreshed = true
+                scope.launch(Dispatchers.IO) { refreshLabels(it) }
+            }
         }
     }
 

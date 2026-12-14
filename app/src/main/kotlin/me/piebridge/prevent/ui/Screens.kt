@@ -101,6 +101,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -230,6 +231,9 @@ private fun MainScreen(model: Model, reportBugOnStart: Boolean, onSettings: () -
         }
     }
 
+    if (reporting) {
+        Dialog(onDismissRequest = {}) { ContainedLoadingIndicator(Modifier.size(72.dp)) }
+    }
     if (about) {
         AlertDialog(
             onDismissRequest = { about = false },
