@@ -41,10 +41,8 @@ object PreventIntent {
     /** Boolean keys with their defaults, in the order the UI shows them. */
     val KEYS_BOOLEAN = linkedMapOf(
         KEY_DESTROY_PROCESSES to false,
-        KEY_LOCK_SYNC_SETTINGS to false,
         KEY_AUTO_PREVENT to true,
         KEY_ALLOW_EMPTY_SENDER to true,
-        KEY_STOP_SIGNATURE_APPS to true,
         KEY_OPTIMIZE_AUDIO to false,
         KEY_OPTIMIZE_VPN to false,
         KEY_USE_APP_STANDBY to false,

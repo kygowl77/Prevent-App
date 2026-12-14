@@ -31,8 +31,7 @@ class PreventActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val reportBug = savedInstanceState == null && intent?.action == PreventIntent.ACTION_NOT_SUPPORTED
-        setContent { PreventApp(model, reportBug) }
+        setContent { PreventApp(model) }
     }
 
     override fun onStart() {

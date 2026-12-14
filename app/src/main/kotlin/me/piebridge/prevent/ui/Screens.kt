@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -40,14 +41,15 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -61,6 +63,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -88,10 +91,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -101,9 +108,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -113,8 +120,32 @@ import me.piebridge.prevent.R
 import me.piebridge.prevent.common.PreventIntent
 import me.piebridge.prevent.common.TimeUtils
 
+// Material 3 Expressive surface tone hierarchy (matches Android 16 Pixel Settings polarity):
+// Light: surfaceContainer canvas + pure white surfaceContainerLowest cards + surfaceContainerHigh chrome.
+// Dark:  deep surface canvas + elevated surfaceContainerHigh cards + surfaceContainer chrome.
 @Composable
-internal fun PreventApp(model: Model, reportBugOnStart: Boolean) {
+private fun isDarkScheme(): Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+@Composable
+private fun md3eCanvasColor(): Color {
+    val cs = MaterialTheme.colorScheme
+    return if (isDarkScheme()) cs.surface else cs.surfaceContainer
+}
+
+@Composable
+private fun md3eCardColor(): Color {
+    val cs = MaterialTheme.colorScheme
+    return if (isDarkScheme()) cs.surfaceContainerHigh else cs.surfaceContainerLowest
+}
+
+@Composable
+private fun md3eChromeColor(): Color {
+    val cs = MaterialTheme.colorScheme
+    return if (isDarkScheme()) cs.surfaceContainer else cs.surfaceContainerHigh
+}
+
+@Composable
+internal fun PreventApp(model: Model) {
     val context = LocalContext.current
     var color by rememberSaveable { mutableIntStateOf(ThemeSettings.color(context)) }
     PreventTheme(color) {
@@ -132,7 +163,7 @@ internal fun PreventApp(model: Model, reportBugOnStart: Boolean) {
             if (showSettings) {
                 SettingsScreen(model, color, onColor = { color = it; ThemeSettings.setColor(context, it) }, onBack = { settings = false })
             } else {
-                MainScreen(model, reportBugOnStart, onSettings = { settings = true })
+                MainScreen(model, onSettings = { settings = true })
             }
         }
         BackHandler(settings) { settings = false }
@@ -142,15 +173,13 @@ internal fun PreventApp(model: Model, reportBugOnStart: Boolean) {
 // ---------------------------------------------------------------- main
 
 @Composable
-private fun MainScreen(model: Model, reportBugOnStart: Boolean, onSettings: () -> Unit) {
-    val context = LocalContext.current
+private fun MainScreen(model: Model, onSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val pager = rememberPagerState { 2 }
-    var menu by remember { mutableStateOf(false) }
-    var about by remember { mutableStateOf(false) }
     var reboot by remember { mutableStateOf(false) }
-    var reporting by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val now = remember { mutableLongStateOf(TimeUtils.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -158,52 +187,51 @@ private fun MainScreen(model: Model, reportBugOnStart: Boolean, onSettings: () -
             now.longValue = TimeUtils.now()
         }
     }
-    val report = { fromSystem: Boolean ->
-        if (!reporting) {
-            reporting = true
-            scope.launch {
-                try {
-                    reportBug(context, fromSystem)
-                } finally {
-                    reporting = false
-                }
-            }
-        }
+    BackHandler(searching) {
+        searching = false
+        query = ""
     }
-    LaunchedEffect(Unit) { if (reportBugOnStart) report(false) }
+
+    val canvasColor = md3eCanvasColor()
+    val cardColor = md3eCardColor()
+    val chromeColor = md3eChromeColor()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        modifier = if (searching) Modifier else Modifier.nestedScroll(scroll.nestedScrollConnection),
+        containerColor = canvasColor,
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                subtitle = { Text(stringResource(R.string.prevent_list) + " · " + model.prevents.size) },
-                actions = {
-                    IconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
-                    }
-                    Box {
-                        IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more))
+            if (searching) {
+                SearchTopBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onClose = { searching = false; query = "" },
+                    canvasColor = canvasColor,
+                    cardColor = cardColor,
+                )
+            } else {
+                LargeFlexibleTopAppBar(
+                    title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold) },
+                    subtitle = { Text(stringResource(R.string.prevent_list) + " · " + model.prevents.size) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = canvasColor,
+                        scrolledContainerColor = chromeColor,
+                    ),
+                    actions = {
+                        FilledTonalIconButton(onClick = { searching = true }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_apps))
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.report_bug)) },
-                                onClick = { menu = false; report(model.status == Model.Status.Ready) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.about)) },
-                                leadingIcon = { Icon(painterResource(R.drawable.ic_info), null) },
-                                onClick = { menu = false; about = true },
-                            )
+                        Spacer(Modifier.width(4.dp))
+                        FilledTonalIconButton(onClick = onSettings, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
                         }
-                    }
-                },
-                scrollBehavior = scroll,
-            )
+                        Spacer(Modifier.width(8.dp))
+                    },
+                    scrollBehavior = scroll,
+                )
+            }
         },
         bottomBar = {
-            ShortNavigationBar {
+            ShortNavigationBar(containerColor = chromeColor) {
                 listOf(R.string.title_user_app to R.drawable.ic_user, R.string.title_system_app to R.drawable.ic_android)
                     .forEachIndexed { page, (label, icon) ->
                         ShortNavigationBarItem(
@@ -226,25 +254,13 @@ private fun MainScreen(model: Model, reportBugOnStart: Boolean, onSettings: () -
                 Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.retrieving), style = MaterialTheme.typography.bodyLarge)
             }
-            is Model.Status.Disabled -> DisabledDialog(status.message) { report(false) }
+            is Model.Status.Disabled -> DisabledDialog(status.message)
             Model.Status.Ready -> HorizontalPager(pager, Modifier.padding(padding), beyondViewportPageCount = 1) { page ->
-                AppList(model, system = page == 1, now = now, onReboot = { reboot = true })
+                AppList(model, system = page == 1, query = query, now = now, cardColor = cardColor, onReboot = { reboot = true })
             }
         }
     }
 
-    if (reporting) {
-        Dialog(onDismissRequest = {}) { ContainedLoadingIndicator(Modifier.size(72.dp)) }
-    }
-    if (about) {
-        AlertDialog(
-            onDismissRequest = { about = false },
-            icon = { Image(painterResource(R.mipmap.ic_launcher), null, Modifier.size(48.dp)) },
-            title = { Text(stringResource(R.string.app_name)) },
-            text = { Text(stringResource(R.string.about_message, BuildConfig.VERSION_NAME)) },
-            confirmButton = { TextButton(onClick = { about = false }) { Text(stringResource(android.R.string.ok)) } },
-        )
-    }
     if (reboot) {
         AlertDialog(
             onDismissRequest = { reboot = false },
@@ -259,7 +275,62 @@ private fun MainScreen(model: Model, reportBugOnStart: Boolean, onSettings: () -
 }
 
 @Composable
-private fun DisabledDialog(message: String, onReport: () -> Unit) {
+private fun SearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    canvasColor: Color,
+    cardColor: Color,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    Surface(color = canvasColor) {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Surface(
+                shape = CircleShape,
+                color = cardColor,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), null)
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                stringResource(R.string.search_apps),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DisabledDialog(message: String) {
     val activity = LocalContext.current as Activity
     AlertDialog(
         onDismissRequest = { activity.finish() },
@@ -274,16 +345,30 @@ private fun DisabledDialog(message: String, onReport: () -> Unit) {
                 activity.finish()
             }) { Text(stringResource(android.R.string.ok)) }
         },
-        dismissButton = { TextButton(onClick = onReport) { Text(stringResource(R.string.report_bug)) } },
     )
 }
 
 private data class PendingSystemBatch(val titleRes: Int, val toEnable: List<String>, val toDisable: List<String>)
 
 @Composable
-private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: () -> Unit) {
-    val apps by remember(system) { derivedStateOf { model.apps.filter { it.system == system } } }
-    val groups by remember(system) { derivedStateOf { apps.partition { model.running.containsKey(it.pkg) } } }
+private fun AppList(
+    model: Model,
+    system: Boolean,
+    query: String,
+    now: State<Long>,
+    cardColor: Color,
+    onReboot: () -> Unit,
+) {
+    val trimmed = query.trim()
+    val apps by remember(system, trimmed) {
+        derivedStateOf {
+            model.apps.filter {
+                it.system == system &&
+                    (trimmed.isEmpty() || it.label.contains(trimmed, ignoreCase = true) || it.pkg.contains(trimmed, ignoreCase = true))
+            }
+        }
+    }
+    val groups by remember(system, trimmed) { derivedStateOf { apps.partition { model.running.containsKey(it.pkg) } } }
     var showRunning by rememberSaveable { mutableStateOf(true) }
     var showStopped by rememberSaveable { mutableStateOf(true) }
     var pendingSystemBatch by remember { mutableStateOf<PendingSystemBatch?>(null) }
@@ -320,14 +405,50 @@ private fun AppList(model: Model, system: Boolean, now: State<Long>, onReboot: (
             PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = model.refreshing, modifier = Modifier.align(Alignment.TopCenter))
         },
     ) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        ) {
-            if (mismatch) item("reboot") { RebootCard(onReboot, Modifier.animateItem()) }
-            section("running", R.string.running, groups.first, showRunning, { showRunning = !showRunning }, handleSectionSelect, handleSectionInvert, model, now)
-            section("stopped", R.string.dead, groups.second, showStopped, { showStopped = !showStopped }, handleSectionSelect, handleSectionInvert, model, now)
+        if (trimmed.isNotEmpty() && apps.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.no_matching_apps),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                if (mismatch) item("reboot") { RebootCard(onReboot, Modifier.animateItem()) }
+                if (trimmed.isEmpty() || groups.first.isNotEmpty()) {
+                    section(
+                        "running",
+                        R.string.running,
+                        groups.first,
+                        showRunning || trimmed.isNotEmpty(),
+                        { showRunning = !showRunning },
+                        handleSectionSelect,
+                        handleSectionInvert,
+                        model,
+                        now,
+                        cardColor,
+                    )
+                }
+                if (trimmed.isEmpty() || groups.second.isNotEmpty()) {
+                    section(
+                        "stopped",
+                        R.string.dead,
+                        groups.second,
+                        showStopped || trimmed.isNotEmpty(),
+                        { showStopped = !showStopped },
+                        handleSectionSelect,
+                        handleSectionInvert,
+                        model,
+                        now,
+                        cardColor,
+                    )
+                }
+            }
         }
     }
     pendingSystemBatch?.let { batch ->
@@ -358,6 +479,7 @@ private fun LazyListScope.section(
     onInvertSection: (List<App>) -> Unit,
     model: Model,
     now: State<Long>,
+    cardColor: Color,
 ) {
     item(key) {
         val preventable = apps.filter { it.canPrevent }
@@ -375,7 +497,9 @@ private fun LazyListScope.section(
         )
     }
     if (expanded) {
-        itemsIndexed(apps, key = { _, app -> app.pkg }) { index, app -> AppItem(app, index, apps.size, model, now, Modifier.animateItem()) }
+        itemsIndexed(apps, key = { _, app -> app.pkg }) { index, app ->
+            AppItem(app, index, apps.size, model, now, cardColor, Modifier.animateItem())
+        }
     }
 }
 
@@ -393,22 +517,32 @@ private fun SectionHeader(
 ) {
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "chevron")
     Row(
-        modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).clip(CircleShape).clickable(onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.weight(1f).clip(CircleShape).clickable(onClick = onToggle).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
+            Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(20.dp).rotate(rotation), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(6.dp))
             Text(
-                "$title · $count",
-                style = MaterialTheme.typography.titleMedium,
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.width(8.dp))
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
         }
         if (showSelectAll) {
             TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
@@ -435,25 +569,32 @@ private fun ExpressiveSwitch(checked: Boolean) {
 }
 
 @Composable
-private fun AppItem(app: App, index: Int, count: Int, model: Model, now: State<Long>, modifier: Modifier) {
+private fun AppItem(app: App, index: Int, count: Int, model: Model, now: State<Long>, cardColor: Color, modifier: Modifier) {
     val checked = model.prevents.containsKey(app.pkg)
     SegmentedListItem(
         onClick = { model.setPrevent(app.pkg, !checked) },
         shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(containerColor = cardColor),
         modifier = modifier.semantics { role = Role.Switch },
         leadingContent = { AppIcon(app.info) },
         supportingContent = { StatusText(model.running[app.pkg], now) },
         trailingContent = { ExpressiveSwitch(checked) },
     ) {
-        Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
 private fun StatusText(status: Set<Long>?, now: State<Long>) {
     val context = LocalContext.current
+    val isRunning = status != null
     // only running apps show elapsed times, so only they read the ticker
-    Text(Model.format(context, status, if (status == null) 0 else now.value), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(
+        Model.format(context, status, if (isRunning) now.value else 0),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -489,7 +630,12 @@ private fun AppIcon(info: ApplicationInfo) {
         }
     }
     val bitmap = icon
-    if (bitmap != null) Image(bitmap, null, Modifier.size(40.dp)) else Spacer(Modifier.size(40.dp))
+    val shape = RoundedCornerShape(12.dp)
+    if (bitmap != null) {
+        Image(bitmap, null, Modifier.size(40.dp).clip(shape))
+    } else {
+        Spacer(Modifier.size(40.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+    }
 }
 
 // ---------------------------------------------------------------- settings
@@ -497,14 +643,15 @@ private fun AppIcon(info: ApplicationInfo) {
 private val PREVENT_SWITCHES = listOf(
     PreventIntent.KEY_DESTROY_PROCESSES to (R.string.destroy_processes to R.string.destroy_processes_summary),
     PreventIntent.KEY_BACKUP_PREVENT_LIST to (R.string.backup to R.string.backup_prevent_list),
-    PreventIntent.KEY_LOCK_SYNC_SETTINGS to (R.string.lock_sync to R.string.lock_sync_settings),
     PreventIntent.KEY_AUTO_PREVENT to (R.string.auto_prevent to R.string.auto_update_prevent),
     PreventIntent.KEY_FORCE_STOP_TIMEOUT to (R.string.force_stop_label to 0),
     PreventIntent.KEY_ALLOW_EMPTY_SENDER to (R.string.allow_empty_sender to R.string.allow_empty_sender_in_service),
-    PreventIntent.KEY_STOP_SIGNATURE_APPS to (R.string.force_stop_signature_apps to R.string.force_stop_uncheckable_signature_apps),
     PreventIntent.KEY_OPTIMIZE_AUDIO to (R.string.optimize_audio to R.string.optimize_audio_focused_app),
     PreventIntent.KEY_OPTIMIZE_VPN to (R.string.optimize_vpn to R.string.optimize_vpn_established_app),
 )
+
+private val TopSegmentedCardShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+private val BottomSegmentedCardShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
 
 @Composable
 private fun SettingsScreen(model: Model, color: Int, onColor: (Int) -> Unit, onBack: () -> Unit) {
@@ -515,13 +662,26 @@ private fun SettingsScreen(model: Model, color: Int, onColor: (Int) -> Unit, onB
         model.pushConfiguration()
         if (key == PreventIntent.KEY_BACKUP_PREVENT_LIST) model.backupIfNeeded()
     }
+    val canvasColor = md3eCanvasColor()
+    val cardColor = md3eCardColor()
+    val chromeColor = md3eChromeColor()
+
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+        containerColor = canvasColor,
         topBar = {
             MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
+                title = { Text(stringResource(R.string.settings), fontWeight = FontWeight.SemiBold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = canvasColor,
+                    scrolledContainerColor = chromeColor,
+                ),
                 navigationIcon = {
-                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_arrow_back), null) }
+                    Box(Modifier.padding(start = 8.dp)) {
+                        FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(R.drawable.ic_arrow_back), null)
+                        }
+                    }
                 },
                 scrollBehavior = scroll,
             )
@@ -529,24 +689,30 @@ private fun SettingsScreen(model: Model, color: Int, onColor: (Int) -> Unit, onB
     ) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp,
+                start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 20.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             item { Title(R.string.appearance) }
             item {
                 var mode by remember { mutableIntStateOf(ThemeSettings.mode(activity)) }
-                ThemeMode(mode) {
-                    mode = it
-                    ThemeSettings.setMode(activity, it)
+                Surface(shape = TopSegmentedCardShape, color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                    ThemeMode(mode) {
+                        mode = it
+                        ThemeSettings.setMode(activity, it)
+                    }
                 }
             }
-            item { ThemeColor(color, onColor) }
+            item {
+                Surface(shape = BottomSegmentedCardShape, color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                    ThemeColor(color, onColor)
+                }
+            }
             item { Title(R.string.prevent_list) }
             itemsIndexed(PREVENT_SWITCHES) { index, (key, texts) ->
                 val shapes = ListItemDefaults.segmentedShapes(index, PREVENT_SWITCHES.size)
                 if (key == PreventIntent.KEY_FORCE_STOP_TIMEOUT) {
-                    ForceStopItem(prefs, shapes, onChanged)
+                    ForceStopItem(prefs, shapes, cardColor, onChanged)
                 } else {
                     var checked by remember { mutableStateOf(prefs.bool(key)) }
                     SegmentedListItem(
@@ -557,10 +723,11 @@ private fun SettingsScreen(model: Model, color: Int, onColor: (Int) -> Unit, onB
                             onChanged(key)
                         },
                         shapes = shapes,
+                        colors = ListItemDefaults.segmentedColors(containerColor = cardColor),
                         modifier = Modifier.semantics { role = Role.Switch },
                         supportingContent = { Text(stringResource(texts.second)) },
                         trailingContent = { ExpressiveSwitch(checked) },
-                    ) { Text(stringResource(texts.first)) }
+                    ) { Text(stringResource(texts.first), fontWeight = FontWeight.Medium) }
                 }
             }
         }
@@ -573,6 +740,7 @@ private fun Title(text: Int) {
         stringResource(text),
         Modifier.padding(start = 12.dp, top = 20.dp, bottom = 8.dp),
         style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
     )
 }
@@ -581,8 +749,8 @@ private fun Title(text: Int) {
 @Composable
 private fun ThemeMode(mode: Int, onMode: (Int) -> Unit) {
     val labels = listOf(R.string.theme_auto, R.string.theme_light, R.string.theme_dark)
-    Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
-        Text(stringResource(R.string.dark_theme), Modifier.padding(start = 8.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyLarge)
+    Column(Modifier.padding(16.dp)) {
+        Text(stringResource(R.string.dark_theme), Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             labels.forEachIndexed { i, label ->
                 ToggleButton(
@@ -602,13 +770,13 @@ private fun ThemeMode(mode: Int, onMode: (Int) -> Unit) {
 
 private val RAINBOW = listOf(Color(0xFFEA4335), Color(0xFFFBBC04), Color(0xFF34A853), Color(0xFF4285F4), Color(0xFFA142F4), Color(0xFFEA4335))
 
-/** Seed color swatches; the first one is Monet (12+) or the wallpaper color (10/11). */
+/** Seed color swatches; the first one is dynamic color (12+) or wallpaper color (10/11). */
 @Composable
 private fun ThemeColor(selected: Int, onSelect: (Int) -> Unit) {
     val dynamicLabel = stringResource(if (ThemeSettings.hasMonet) R.string.color_dynamic else R.string.color_wallpaper)
-    Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-        Text(stringResource(R.string.theme_color), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
-        LazyRow(contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(vertical = 16.dp)) {
+        Text(stringResource(R.string.theme_color), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(listOf(0) + ThemeSettings.SEEDS) { seed ->
                 val isSelected = seed == selected
                 val shape = if (isSelected) MaterialShapes.Cookie9Sided.toShape() else CircleShape
@@ -624,7 +792,7 @@ private fun ThemeColor(selected: Int, onSelect: (Int) -> Unit) {
         }
         Text(
             if (selected == 0) dynamicLabel else "#%06X".format(selected and 0xFFFFFF),
-            Modifier.padding(start = 8.dp),
+            Modifier.padding(horizontal = 16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -632,7 +800,12 @@ private fun ThemeColor(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun ForceStopItem(prefs: android.content.SharedPreferences, shapes: androidx.compose.material3.ListItemShapes, onChanged: (String) -> Unit) {
+private fun ForceStopItem(
+    prefs: android.content.SharedPreferences,
+    shapes: androidx.compose.material3.ListItemShapes,
+    cardColor: Color,
+    onChanged: (String) -> Unit,
+) {
     val values = stringArrayResource(R.array.force_stop_values)
     val entries = stringArrayResource(R.array.force_stop_entries)
     var timeout by remember { mutableLongStateOf(prefs.forceStopTimeout) }
@@ -641,8 +814,9 @@ private fun ForceStopItem(prefs: android.content.SharedPreferences, shapes: andr
     SegmentedListItem(
         onClick = { open = true },
         shapes = shapes,
+        colors = ListItemDefaults.segmentedColors(containerColor = cardColor),
         supportingContent = { Text(if (index == 0) entries[0] else stringResource(R.string.force_stop_summary, entries[index])) },
-    ) { Text(stringResource(R.string.force_stop_label)) }
+    ) { Text(stringResource(R.string.force_stop_label), fontWeight = FontWeight.Medium) }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },

@@ -35,7 +35,6 @@ object Configuration {
     val allowEmptySender get() = bool(PreventIntent.KEY_ALLOW_EMPTY_SENDER)
     val autoPrevent get() = bool(PreventIntent.KEY_AUTO_PREVENT)
     val destroyProcesses get() = bool(PreventIntent.KEY_DESTROY_PROCESSES)
-    val stopSignatureApps get() = bool(PreventIntent.KEY_STOP_SIGNATURE_APPS)
     val useAppStandby get() = bool(PreventIntent.KEY_USE_APP_STANDBY)
     val optimizeAudio get() = bool(PreventIntent.KEY_OPTIMIZE_AUDIO)
     val optimizeVpn get() = bool(PreventIntent.KEY_OPTIMIZE_VPN)

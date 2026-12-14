@@ -321,7 +321,7 @@ internal object SystemHook {
     fun forceStopPackage(pkg: String, force: Boolean): Boolean {
         val ctx = context ?: return false
         return when {
-            !Configuration.stopSignatureApps && AmsHook.cannotPrevent(pkg) -> {
+            AmsHook.cannotPrevent(pkg) -> {
                 L.i("wont force-stop important system package: $pkg, force: $force")
                 false
             }

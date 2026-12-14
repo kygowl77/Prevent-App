@@ -73,4 +73,7 @@
     <string name="deselect_all">Deselect all</string>
     <string name="invert_selection">Invert</string>
     <string name="select_all_system_confirm">Add all %1$d preventable system apps in this section to the prevent list?</string>
+    <string name="search_apps">Search apps</string>
+    <string name="clear_search">Clear</string>
+    <string name="no_matching_apps">No matching apps</string>
 </resources>
