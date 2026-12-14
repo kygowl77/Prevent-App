@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -449,7 +450,9 @@ internal fun AppItem(
         onClick = { model.setPrevent(app.pkg, !checked) },
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(containerColor = surfaces.card),
-        modifier = modifier.semantics { role = Role.Switch },
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { role = Role.Switch },
         leadingContent = { AppIcon(app.info) },
         supportingContent = { RunningStatusLine(model.running[app.pkg], now, app.canPrevent) },
         trailingContent = { ExpressiveSwitch(checked = checked, enabled = app.canPrevent) },
@@ -467,14 +470,21 @@ internal fun AppItem(
 private fun RunningStatusLine(status: Set<Long>?, now: State<Long>, canPrevent: Boolean) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val minLineHeight = with(LocalDensity.current) { 20.sp.toDp() }
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = minLineHeight)
+    val baseStyle = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp)
+
     if (status == null) {
         Row(
+            modifier = rowModifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 stringResource(R.string.dead),
-                style = MaterialTheme.typography.bodySmall,
+                style = baseStyle,
                 color = cs.onSurfaceVariant.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -492,13 +502,14 @@ private fun RunningStatusLine(status: Set<Long>?, now: State<Long>, canPrevent: 
     // Only running apps read the 1-second ticker so stopped rows skip unnecessary recompositions.
     val info = Model.describeRunning(context, status, now.value) ?: return
     Row(
+        modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (info.summary.isNotEmpty()) {
             Text(
                 info.summary,
-                style = MaterialTheme.typography.bodySmall.copy(
+                style = baseStyle.copy(
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum",
                 ),
@@ -527,18 +538,23 @@ private fun RunningStatusLine(status: Set<Long>?, now: State<Long>, canPrevent: 
 
 @Composable
 private fun StatusChip(label: String, containerColor: Color, contentColor: Color) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = containerColor,
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(containerColor)
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.5.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
             color = contentColor,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
         )
     }
 }

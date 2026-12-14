@@ -224,7 +224,9 @@ private fun SwitchSettingItem(
         },
         shapes = shapes,
         colors = ListItemDefaults.segmentedColors(containerColor = surfaces.card),
-        modifier = Modifier.semantics { role = Role.Switch },
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { role = Role.Switch },
         leadingContent = { SettingIconBadge(spec.iconRes) },
         supportingContent = { Text(stringResource(spec.summaryRes)) },
         trailingContent = { ExpressiveSwitch(checked) },
@@ -385,6 +387,7 @@ private fun ForceStopItem(
         onClick = { open = true },
         shapes = shapes,
         colors = ListItemDefaults.segmentedColors(containerColor = surfaces.card),
+        modifier = Modifier.fillMaxWidth(),
         leadingContent = { SettingIconBadge(iconRes) },
         supportingContent = {
             Text(if (index == 0) entries[0] else stringResource(R.string.force_stop_summary, entries[index]))
